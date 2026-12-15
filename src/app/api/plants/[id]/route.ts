@@ -1,0 +1,193 @@
+import { NextResponse } from "next/server";
+import { isAuthenticated } from "@/lib/auth";
+import { addDaysToDateString, getAthensToday } from "@/lib/dates";
+import {
+  deletePlantPhoto,
+  hydratePlant,
+  parseRequestPlantInput,
+  uploadPlantPhoto,
+} from "@/lib/plants-server";
+import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
+import { PlantRow } from "@/lib/types";
+import { calculateWateringPlan } from "@/lib/watering";
+
+type RouteContext = { params: Promise<{ id: string }> };
+
+export async function GET(_req: Request, context: RouteContext) {
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json(
+      { error: "Η βάση δεδομένων δεν έχει ρυθμιστεί ακόμη." },
+      { status: 503 }
+    );
+  }
+
+  if (!(await isAuthenticated())) {
+    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+  }
+
+  const { id } = await context.params;
+  const supabase = getSupabaseAdmin();
+
+  const { data, error } = await supabase
+    .from("plants")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error || !data) {
+    return NextResponse.json({ error: "Το φυτό δεν βρέθηκε." }, { status: 404 });
+  }
+
+  const hydrated = await hydratePlant(supabase, data as PlantRow);
+  return NextResponse.json({ plant: hydrated });
+}
+
+export async function PATCH(req: Request, context: RouteContext) {
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json(
+      { error: "Η βάση δεδομένων δεν έχει ρυθμιστεί ακόμη." },
+      { status: 503 }
+    );
+  }
+
+  if (!(await isAuthenticated())) {
+    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+  }
+
+  const { id } = await context.params;
+  const supabase = getSupabaseAdmin();
+
+  const { data: existingData, error: fetchError } = await supabase
+    .from("plants")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (fetchError || !existingData) {
+    return NextResponse.json({ error: "Το φυτό δεν βρέθηκε." }, { status: 404 });
+  }
+
+  const existing = existingData as PlantRow;
+  let newUploadedPath: string | null = null;
+
+  try {
+    const parsed = await parseRequestPlantInput(req);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
+    }
+    const payload = parsed.data;
+
+    let finalPhotoPath = existing.photo_path;
+    if (payload.photoFile) {
+      newUploadedPath = await uploadPlantPhoto(supabase, payload.photoFile);
+      finalPhotoPath = newUploadedPath;
+    } else if (payload.removePhoto) {
+      finalPhotoPath = null;
+    }
+
+    const potOrLocationChanged =
+      existing.pot_size !== payload.pot_size ||
+      existing.pot_material !== payload.pot_material ||
+      existing.has_drainage !== payload.has_drainage ||
+      existing.location !== payload.location ||
+      existing.name !== payload.name;
+
+    const nextAdjustment = potOrLocationChanged ? 0 : existing.interval_adjustment_days;
+
+    let nextCheckDate = existing.next_check_date;
+    if (payload.checkToday) {
+      nextCheckDate = getAthensToday();
+    } else if (potOrLocationChanged) {
+      const updatedPlan = calculateWateringPlan({
+        name: payload.name,
+        potSize: payload.pot_size,
+        hasDrainage: payload.has_drainage,
+        potMaterial: payload.pot_material,
+        location: payload.location,
+        intervalAdjustmentDays: nextAdjustment,
+      });
+      const baseDate = existing.last_watered_at
+        ? getAthensToday(new Date(existing.last_watered_at))
+        : getAthensToday();
+      const candidate = addDaysToDateString(baseDate, updatedPlan.frequencyDays);
+      const today = getAthensToday();
+      nextCheckDate = candidate < today ? today : candidate;
+    }
+
+    const { data: updatedData, error: updateError } = await supabase
+      .from("plants")
+      .update({
+        name: payload.name,
+        notes: payload.notes,
+        photo_path: finalPhotoPath,
+        pot_size: payload.pot_size,
+        has_drainage: payload.has_drainage,
+        pot_material: payload.pot_material,
+        location: payload.location,
+        interval_adjustment_days: nextAdjustment,
+        next_check_date: nextCheckDate,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", id)
+      .select("*")
+      .single();
+
+    if (updateError || !updatedData) {
+      await deletePlantPhoto(supabase, newUploadedPath);
+      return NextResponse.json(
+        { error: "Αποτυχία ενημέρωσης του φυτού." },
+        { status: 500 }
+      );
+    }
+
+    // Διαγραφή παλιάς φωτογραφίας αν αντικαταστάθηκε ή αφαιρέθηκε
+    if (existing.photo_path && existing.photo_path !== finalPhotoPath) {
+      await deletePlantPhoto(supabase, existing.photo_path);
+    }
+
+    const hydrated = await hydratePlant(supabase, updatedData as PlantRow);
+    return NextResponse.json({ plant: hydrated });
+  } catch (err) {
+    await deletePlantPhoto(supabase, newUploadedPath);
+    const message =
+      err instanceof Error ? err.message : "Προέκυψε σφάλμα κατά την αποθήκευση αλλαγών.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function DELETE(_req: Request, context: RouteContext) {
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json(
+      { error: "Η βάση δεδομένων δεν έχει ρυθμιστεί ακόμη." },
+      { status: 503 }
+    );
+  }
+
+  if (!(await isAuthenticated())) {
+    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+  }
+
+  const { id } = await context.params;
+  const supabase = getSupabaseAdmin();
+
+  const { data: existingData, error: fetchError } = await supabase
+    .from("plants")
+    .select("id, photo_path")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (fetchError || !existingData) {
+    return NextResponse.json({ error: "Το φυτό δεν βρέθηκε." }, { status: 404 });
+  }
+
+  const { error: deleteError } = await supabase.from("plants").delete().eq("id", id);
+  if (deleteError) {
+    return NextResponse.json(
+      { error: "Δεν ήταν δυνατή η διαγραφή του φυτού." },
+      { status: 500 }
+    );
+  }
+
+  await deletePlantPhoto(supabase, existingData.photo_path);
+  return NextResponse.json({ ok: true });
+}

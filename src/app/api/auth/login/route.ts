@@ -1,0 +1,76 @@
+import { NextResponse } from "next/server";
+import {
+  checkLoginRateLimit,
+  clearFailedLogins,
+  createSessionToken,
+  getSessionCookieOptions,
+  isValidPinFormat,
+  recordFailedLogin,
+  verifyPin,
+} from "@/lib/auth";
+import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
+
+export async function POST(req: Request) {
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json(
+      { error: "Η σύνδεση με τη βάση δεδομένων δεν έχει ρυθμιστεί ακόμη." },
+      { status: 503 }
+    );
+  }
+
+  const rateKey = req.headers.get("x-forwarded-for") || "local-user";
+  const rate = checkLoginRateLimit(rateKey);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error: `Πολλές λανθασμένες προσπάθειες. Δοκιμάστε ξανά σε ${rate.retryAfterSeconds} δευτερόλεπτα.`,
+      },
+      { status: 429 }
+    );
+  }
+
+  try {
+    const body = (await req.json().catch(() => ({}))) as { pin?: string };
+    const pin = typeof body.pin === "string" ? body.pin.trim() : "";
+
+    if (!isValidPinFormat(pin)) {
+      return NextResponse.json(
+        { error: "Πληκτρολογήστε έναν κωδικό PIN 4 ψηφίων." },
+        { status: 400 }
+      );
+    }
+
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase
+      .from("app_settings")
+      .select("pin_hash")
+      .eq("id", 1)
+      .maybeSingle();
+
+    if (error || !data) {
+      return NextResponse.json(
+        { error: "Δεν έχει οριστεί ακόμη κωδικός PIN." },
+        { status: 404 }
+      );
+    }
+
+    if (!verifyPin(pin, data.pin_hash)) {
+      recordFailedLogin(rateKey);
+      return NextResponse.json(
+        { error: "Λάθος κωδικός PIN. Δοκιμάστε ξανά." },
+        { status: 401 }
+      );
+    }
+
+    clearFailedLogins(rateKey);
+    const token = createSessionToken();
+    const res = NextResponse.json({ ok: true });
+    res.cookies.set({ ...getSessionCookieOptions(), value: token });
+    return res;
+  } catch {
+    return NextResponse.json(
+      { error: "Προέκυψε σφάλμα κατά την είσοδο." },
+      { status: 500 }
+    );
+  }
+}

@@ -1,0 +1,83 @@
+import { NextResponse } from "next/server";
+import {
+  hashPin,
+  isAuthenticated,
+  isValidPinFormat,
+  verifyPin,
+} from "@/lib/auth";
+import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
+
+export async function POST(req: Request) {
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json(
+      { error: "Η σύνδεση με τη βάση δεδομένων δεν έχει ρυθμιστεί." },
+      { status: 503 }
+    );
+  }
+
+  if (!(await isAuthenticated())) {
+    return NextResponse.json(
+      { error: "Απαιτείται είσοδος με PIN." },
+      { status: 401 }
+    );
+  }
+
+  try {
+    const body = (await req.json().catch(() => ({}))) as {
+      currentPin?: string;
+      newPin?: string;
+    };
+
+    const currentPin =
+      typeof body.currentPin === "string" ? body.currentPin.trim() : "";
+    const newPin = typeof body.newPin === "string" ? body.newPin.trim() : "";
+
+    if (!isValidPinFormat(currentPin) || !isValidPinFormat(newPin)) {
+      return NextResponse.json(
+        { error: "Τόσο ο παλιός όσο και ο νέος κωδικός πρέπει να έχουν 4 ψηφία." },
+        { status: 400 }
+      );
+    }
+
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase
+      .from("app_settings")
+      .select("pin_hash")
+      .eq("id", 1)
+      .maybeSingle();
+
+    if (error || !data) {
+      return NextResponse.json(
+        { error: "Δεν βρέθηκε αποθηκευμένος κωδικός PIN." },
+        { status: 404 }
+      );
+    }
+
+    if (!verifyPin(currentPin, data.pin_hash)) {
+      return NextResponse.json(
+        { error: "Ο τρέχων κωδικός PIN είναι λάθος." },
+        { status: 401 }
+      );
+    }
+
+    const nextHash = hashPin(newPin);
+    const { error: updateError } = await supabase
+      .from("app_settings")
+      .update({ pin_hash: nextHash, updated_at: new Date().toISOString() })
+      .eq("id", 1);
+
+    if (updateError) {
+      return NextResponse.json(
+        { error: "Αποτυχία ενημέρωσης του κωδικού PIN." },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json(
+      { error: "Προέκυψε σφάλμα κατά την αλλαγή του PIN." },
+      { status: 500 }
+    );
+  }
+}

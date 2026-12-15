@@ -1,0 +1,100 @@
+import { NextResponse } from "next/server";
+import { isAuthenticated } from "@/lib/auth";
+import { addDaysToDateString, getAthensToday } from "@/lib/dates";
+import { hydratePlant } from "@/lib/plants-server";
+import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
+import { PlantRow } from "@/lib/types";
+import { calculateWateringPlan } from "@/lib/watering";
+
+type RouteContext = { params: Promise<{ id: string }> };
+
+export async function POST(req: Request, context: RouteContext) {
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json(
+      { error: "Η βάση δεδομένων δεν έχει ρυθμιστεί ακόμη." },
+      { status: 503 }
+    );
+  }
+
+  if (!(await isAuthenticated())) {
+    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+  }
+
+  const { id } = await context.params;
+  const supabase = getSupabaseAdmin();
+
+  const { data: existingData, error: fetchError } = await supabase
+    .from("plants")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (fetchError || !existingData) {
+    return NextResponse.json({ error: "Το φυτό δεν βρέθηκε." }, { status: 404 });
+  }
+
+  const plant = existingData as PlantRow;
+  const body = (await req.json().catch(() => ({}))) as {
+    manual?: boolean;
+    amountMl?: number;
+  };
+  const isManual = Boolean(body.manual);
+
+  const plan = calculateWateringPlan({
+    name: plant.name,
+    potSize: plant.pot_size,
+    hasDrainage: plant.has_drainage,
+    potMaterial: plant.pot_material,
+    location: plant.location,
+    intervalAdjustmentDays: plant.interval_adjustment_days,
+  });
+
+  const amountMl =
+    typeof body.amountMl === "number" && body.amountMl > 0
+      ? Math.round(body.amountMl)
+      : plan.amountMl;
+
+  const nowIso = new Date().toISOString();
+  const today = getAthensToday();
+  const nextCheckDate = addDaysToDateString(today, plan.frequencyDays);
+
+  const { error: logError } = await supabase.from("watering_logs").insert({
+    plant_id: plant.id,
+    action: isManual ? "manual_watered" : "watered",
+    amount_ml: amountMl,
+    watered_at: nowIso,
+  });
+
+  if (logError) {
+    return NextResponse.json(
+      { error: "Αποτυχία καταγραφής ποτίσματος." },
+      { status: 500 }
+    );
+  }
+
+  const { data: updatedPlant, error: updateError } = await supabase
+    .from("plants")
+    .update({
+      last_watered_at: nowIso,
+      next_check_date: nextCheckDate,
+      updated_at: nowIso,
+    })
+    .eq("id", plant.id)
+    .select("*")
+    .single();
+
+  if (updateError || !updatedPlant) {
+    return NextResponse.json(
+      { error: "Αποτυχία ενημέρωσης ημερομηνίας ποτίσματος." },
+      { status: 500 }
+    );
+  }
+
+  const hydrated = await hydratePlant(supabase, updatedPlant as PlantRow);
+  return NextResponse.json({
+    plant: hydrated,
+    message: isManual
+      ? `Καταγράφηκε χειροκίνητο πότισμα. Επόμενος έλεγχος σε ${plan.frequencyDays} ημέρες.`
+      : `Καταγράφηκε το πότισμα! Επόμενος έλεγχος σε ${plan.frequencyDays} ημέρες.`,
+  });
+}

@@ -1,0 +1,86 @@
+import { NextResponse } from "next/server";
+import { isAuthenticated } from "@/lib/auth";
+import { addDaysToDateString, getAthensToday } from "@/lib/dates";
+import { hydratePlant } from "@/lib/plants-server";
+import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
+import { PlantRow } from "@/lib/types";
+import {
+  calculateSnoozeDays,
+  calculateWateringPlan,
+  clampIntervalAdjustment,
+} from "@/lib/watering";
+
+type RouteContext = { params: Promise<{ id: string }> };
+
+export async function POST(_req: Request, context: RouteContext) {
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json(
+      { error: "Η βάση δεδομένων δεν έχει ρυθμιστεί ακόμη." },
+      { status: 503 }
+    );
+  }
+
+  if (!(await isAuthenticated())) {
+    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+  }
+
+  const { id } = await context.params;
+  const supabase = getSupabaseAdmin();
+
+  const { data: existingData, error: fetchError } = await supabase
+    .from("plants")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (fetchError || !existingData) {
+    return NextResponse.json({ error: "Το φυτό δεν βρέθηκε." }, { status: 404 });
+  }
+
+  const plant = existingData as PlantRow;
+  const plan = calculateWateringPlan({
+    name: plant.name,
+    potSize: plant.pot_size,
+    hasDrainage: plant.has_drainage,
+    potMaterial: plant.pot_material,
+    location: plant.location,
+    intervalAdjustmentDays: plant.interval_adjustment_days,
+  });
+
+  const snoozeDays = calculateSnoozeDays(plan.frequencyDays);
+  const nextAdjustment = clampIntervalAdjustment(plant.interval_adjustment_days + 1);
+  const today = getAthensToday();
+  const nextCheckDate = addDaysToDateString(today, snoozeDays);
+  const nowIso = new Date().toISOString();
+
+  await supabase.from("watering_logs").insert({
+    plant_id: plant.id,
+    action: "still_moist",
+    amount_ml: null,
+    watered_at: nowIso,
+  });
+
+  const { data: updatedPlant, error: updateError } = await supabase
+    .from("plants")
+    .update({
+      interval_adjustment_days: nextAdjustment,
+      next_check_date: nextCheckDate,
+      updated_at: nowIso,
+    })
+    .eq("id", plant.id)
+    .select("*")
+    .single();
+
+  if (updateError || !updatedPlant) {
+    return NextResponse.json(
+      { error: "Αποτυχία μετάθεσης του ελέγχου." },
+      { status: 500 }
+    );
+  }
+
+  const hydrated = await hydratePlant(supabase, updatedPlant as PlantRow);
+  return NextResponse.json({
+    plant: hydrated,
+    message: `Ο έλεγχος μετατέθηκε για σε ${snoozeDays} ημέρες και το διάστημα προσαρμόστηκε.`,
+  });
+}
