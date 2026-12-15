@@ -1,0 +1,192 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildDailyReminderEmail,
+  buildDuePlantReminders,
+  buildPushPayload,
+  isMissingColumnError,
+  mergePushSubscriptions,
+  removePushSubscriptionsByEndpoint,
+  sanitizePushSubscription,
+  shouldRunDailyCron,
+  verifyCronAuthorization,
+} from "../notifications";
+import { PlantRow } from "../types";
+
+function makePlant(overrides: Partial<PlantRow> = {}): PlantRow {
+  return {
+    id: "p1",
+    name: "Μονστέρα",
+    notes: null,
+    photo_path: null,
+    pot_size: "md",
+    has_drainage: true,
+    pot_material: "plastic",
+    location: "indoor",
+    care_profile: null,
+    interval_adjustment_days: 0,
+    last_watered_at: null,
+    next_check_date: "2026-12-15",
+    created_at: "2026-12-01T10:00:00Z",
+    updated_at: "2026-12-01T10:00:00Z",
+    ...overrides,
+  };
+}
+
+describe("cron authorization & schedule window", () => {
+  it("verifies Bearer CRON_SECRET safely", () => {
+    const secret = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6";
+    expect(verifyCronAuthorization(`Bearer ${secret}`, secret)).toBe(true);
+    expect(verifyCronAuthorization(`Bearer wrong`, secret)).toBe(false);
+    expect(verifyCronAuthorization(null, secret)).toBe(false);
+    expect(verifyCronAuthorization("Bearer short", "short")).toBe(false);
+  });
+
+  it("skips before 09:00 Athens time and avoids duplicate daily runs", () => {
+    // Χειμώνας: 06:00 UTC είναι 08:00 Ελλάδας -> πρέπει να παραλειφθεί
+    expect(
+      shouldRunDailyCron({
+        slot: "summer",
+        athensHour: 8,
+        todayYmd: "2026-12-15",
+        lastSentDate: null,
+      })
+    ).toEqual({ run: false, reason: "before_9am_athens" });
+
+    // Στις 09:00 Ελλάδας -> τρέχει κανονικά
+    expect(
+      shouldRunDailyCron({
+        slot: "winter",
+        athensHour: 9,
+        todayYmd: "2026-12-15",
+        lastSentDate: null,
+      })
+    ).toEqual({ run: true, reason: "due_window" });
+
+    // Καλοκαίρι: το 06:00 UTC έτρεξε στις 09:00, άρα το 07:00 UTC (10:00) παραλείπεται
+    expect(
+      shouldRunDailyCron({
+        slot: "winter",
+        athensHour: 10,
+        todayYmd: "2026-12-15",
+        lastSentDate: "2026-12-15",
+      })
+    ).toEqual({ run: false, reason: "already_sent_today" });
+
+    // Force bypasses checks
+    expect(
+      shouldRunDailyCron({
+        slot: "summer",
+        athensHour: 8,
+        todayYmd: "2026-12-15",
+        lastSentDate: "2026-12-15",
+        force: true,
+      })
+    ).toEqual({ run: true, reason: "forced" });
+  });
+});
+
+describe("due plant reminders & messages", () => {
+  const now = new Date("2026-12-15T07:10:00Z"); // 2026-12-15 09:10 Athens
+
+  it("collects only due or overdue plants and sorts overdue first", () => {
+    const plants: PlantRow[] = [
+      makePlant({ id: "future", name: "Αλόη", next_check_date: "2026-12-18" }),
+      makePlant({ id: "today", name: "Πόθος", next_check_date: "2026-12-15" }),
+      makePlant({
+        id: "overdue",
+        name: "Βασιλικός",
+        next_check_date: "2026-12-13",
+        has_drainage: false,
+      }),
+    ];
+
+    const due = buildDuePlantReminders(plants, now);
+    expect(due.map((p) => p.id)).toEqual(["overdue", "today"]);
+    expect(due[0].daysOverdue).toBe(2);
+    expect(due[0].drainageTip).toBeTruthy();
+    expect(due[1].daysOverdue).toBe(0);
+    expect(due[1].waterDisplay).toContain("ml");
+  });
+
+  it("builds escaped Greek email HTML and test email when no plants are due", () => {
+    const emptyTest = buildDailyReminderEmail([], {
+      appUrl: "https://fyta.example.vercel.app",
+      dateLabel: "15 Δεκ 2026",
+      isTest: true,
+    });
+    expect(emptyTest.subject).toContain("Δοκιμαστική");
+    expect(emptyTest.html).toContain("μόνο όταν κάποιο φυτό χρειάζεται έλεγχο");
+
+    const due = buildDuePlantReminders(
+      [makePlant({ name: "Φίκος <Test>", next_check_date: "2026-12-14" })],
+      now
+    );
+    const dueEmail = buildDailyReminderEmail(due, {
+      appUrl: "https://fyta.example.vercel.app",
+      dateLabel: "15 Δεκ 2026",
+    });
+    expect(dueEmail.subject).toContain("1 φυτό για έλεγχο σήμερα");
+    expect(dueEmail.html).toContain("Φίκος &lt;Test&gt;");
+    expect(dueEmail.html).not.toContain("<Test>");
+    expect(dueEmail.html).toContain("Καθυστέρηση 1 ημέρας");
+    expect(dueEmail.text).toContain("Ποσότητα νερού:");
+  });
+
+  it("builds push payloads for test, 1 plant, and multiple plants", () => {
+    expect(buildPushPayload([], { isTest: true }).title).toContain("Δοκιμή");
+
+    const one = buildDuePlantReminders([makePlant({ id: "abc", name: "Μονστέρα" })], now);
+    const pOne = buildPushPayload(one);
+    expect(pOne.title).toContain("Μονστέρα");
+    expect(pOne.url).toBe("/plants/abc");
+
+    const four = buildDuePlantReminders(
+      [
+        makePlant({ id: "1", name: "Αλόη" }),
+        makePlant({ id: "2", name: "Βασιλικός" }),
+        makePlant({ id: "3", name: "Γεράνι" }),
+        makePlant({ id: "4", name: "Δεντρολίβανο" }),
+      ],
+      now
+    );
+    const pFour = buildPushPayload(four);
+    expect(pFour.title).toContain("4 φυτά");
+    expect(pFour.body).toContain("και 1 ακόμη");
+  });
+});
+
+describe("push subscription helpers & schema detection", () => {
+  it("sanitizes, merges, and removes push subscriptions", () => {
+    expect(sanitizePushSubscription({ endpoint: "http://insecure.local" })).toBeNull();
+    const valid = sanitizePushSubscription({
+      endpoint: "https://fcm.googleapis.com/fcm/send/abc",
+      expirationTime: null,
+      keys: { p256dh: "key1", auth: "auth1" },
+    });
+    expect(valid).not.toBeNull();
+    if (!valid) return;
+
+    const merged = mergePushSubscriptions([valid], {
+      ...valid,
+      keys: { p256dh: "key2", auth: "auth2" },
+    });
+    expect(merged).toHaveLength(1);
+    expect(merged[0].keys.p256dh).toBe("key2");
+
+    const remaining = removePushSubscriptionsByEndpoint(merged, [valid.endpoint]);
+    expect(remaining).toHaveLength(0);
+  });
+
+  it("detects missing column database errors", () => {
+    expect(isMissingColumnError({ code: "42703", message: "column does not exist" })).toBe(
+      true
+    );
+    expect(
+      isMissingColumnError({
+        code: "PGRST204",
+        message: "Could not find the 'push_subscriptions' column",
+      })
+    ).toBe(true);
+    expect(isMissingColumnError({ code: "23505", message: "duplicate key" })).toBe(false);
+  });
+});

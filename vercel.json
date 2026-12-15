@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    {
+      "path": "/api/cron/daily-reminder?slot=summer",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/daily-reminder?slot=winter",
+      "schedule": "0 7 * * *"
+    }
+  ]
+}

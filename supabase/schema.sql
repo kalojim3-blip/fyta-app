@@ -3,10 +3,12 @@
 
 create extension if not exists pgcrypto;
 
--- 1. Ρυθμίσεις εφαρμογής (κωδικός PIN)
+-- 1. Ρυθμίσεις εφαρμογής (κωδικός PIN, ειδοποιήσεις)
 create table if not exists public.app_settings (
   id smallint primary key default 1 check (id = 1),
   pin_hash text not null,
+  last_reminder_sent_date date,
+  push_subscriptions jsonb not null default '[]'::jsonb,
   updated_at timestamptz not null default now()
 );
 
@@ -56,5 +58,7 @@ values ('plant-photos', 'plant-photos', false)
 on conflict (id) do nothing;
 
 alter table public.plants add column if not exists care_profile jsonb;
+alter table public.app_settings add column if not exists last_reminder_sent_date date;
+alter table public.app_settings add column if not exists push_subscriptions jsonb not null default '[]'::jsonb;
 
 notify pgrst, 'reload schema';

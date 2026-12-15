@@ -23,6 +23,19 @@ export function getAthensMonth(now: Date = new Date()): number {
   return Number.parseInt(monthStr, 10);
 }
 
+/**
+ * Επιστρέφει την ώρα (0–23) στην ώρα Ελλάδας.
+ */
+export function getAthensHour(now: Date = new Date()): number {
+  const hourStr = new Intl.DateTimeFormat("en-US", {
+    timeZone: ATHENS_TZ,
+    hour: "2-digit",
+    hour12: false,
+  }).format(now);
+  const parsed = Number.parseInt(hourStr, 10);
+  return parsed === 24 ? 0 : parsed;
+}
+
 function parseYmd(dateStr: string): Date {
   const [y, m, d] = dateStr.split("-").map((part) => Number.parseInt(part, 10));
   return new Date(Date.UTC(y, m - 1, d));
