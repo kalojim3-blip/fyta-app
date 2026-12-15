@@ -110,6 +110,7 @@ export async function POST(req: Request) {
         has_drainage: payload.has_drainage,
         pot_material: payload.pot_material,
         location: payload.location,
+        care_profile: payload.care_profile,
         interval_adjustment_days: 0,
         next_check_date: nextCheckDate,
       })

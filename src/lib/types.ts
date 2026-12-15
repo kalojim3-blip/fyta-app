@@ -10,6 +10,42 @@ export type SeasonKey = "winter" | "spring" | "summer" | "autumn";
 
 export type SpeciesProfile = "succulent" | "thirsty" | "mediterranean" | "tropical";
 
+export type NoDrainageSensitivity = "low" | "medium" | "high";
+
+export interface PlantCareProfile {
+  speciesProfile: SpeciesProfile;
+  recognizedSpecies?: string;
+  baseFrequencyDays: number;
+  checkDepthMinCm: number;
+  checkDepthMaxCm: number;
+  checkDepthLabel?: string;
+  waterFactor: number;
+  noDrainageSensitivity: NoDrainageSensitivity;
+  careTip?: string;
+}
+
+export interface SpeciesCandidate {
+  name: string;
+  subtitle: string;
+  careProfile: PlantCareProfile;
+}
+
+export interface PlantAnalysisResult {
+  source: "gemini" | "fallback";
+  model?: string;
+  plantDetected: boolean;
+  notice?: string | null;
+  speciesCandidates: SpeciesCandidate[];
+  potSizeRanking: PotSize[];
+  potSizeReason?: string;
+  potMaterialRanking: PotMaterial[];
+  potMaterialReason?: string;
+  hasDrainage: boolean;
+  drainageReason?: string;
+  location: PlantLocation;
+  locationReason?: string;
+}
+
 export interface PlantRow {
   id: string;
   name: string;
@@ -19,6 +55,7 @@ export interface PlantRow {
   has_drainage: boolean;
   pot_material: PotMaterial;
   location: PlantLocation;
+  care_profile?: PlantCareProfile | null;
   interval_adjustment_days: number;
   last_watered_at: string | null;
   next_check_date: string;
@@ -45,6 +82,7 @@ export interface WateringPlan {
   profile: SpeciesProfile;
   profileLabel: string;
   drainageTip: string | null;
+  careTip?: string | null;
 }
 
 export interface PlantWithMeta extends PlantRow {

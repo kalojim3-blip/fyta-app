@@ -1,0 +1,56 @@
+import { NextResponse } from "next/server";
+import { isAuthenticated } from "@/lib/auth";
+import { analyzePlantPhotoWithGemini } from "@/lib/gemini";
+import { isSupabaseConfigured } from "@/lib/supabase-server";
+
+export async function POST(req: Request) {
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json(
+      { error: "Η βάση δεδομένων δεν έχει ρυθμιστεί ακόμη." },
+      { status: 503 }
+    );
+  }
+
+  if (!(await isAuthenticated())) {
+    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+  }
+
+  try {
+    const formData = await req.formData();
+    const photo = formData.get("photo");
+
+    if (!(photo instanceof File) || photo.size === 0) {
+      return NextResponse.json(
+        { error: "Επιλέξτε μια φωτογραφία για αναγνώριση." },
+        { status: 400 }
+      );
+    }
+
+    if (!photo.type.startsWith("image/")) {
+      return NextResponse.json(
+        { error: "Το αρχείο πρέπει να είναι εικόνα." },
+        { status: 400 }
+      );
+    }
+
+    if (photo.size > 6 * 1024 * 1024) {
+      return NextResponse.json(
+        { error: "Η φωτογραφία είναι πολύ μεγάλη (μέγιστο 6 MB)." },
+        { status: 400 }
+      );
+    }
+
+    const arrayBuffer = await photo.arrayBuffer();
+    const analysis = await analyzePlantPhotoWithGemini(
+      Buffer.from(arrayBuffer),
+      photo.type
+    );
+
+    return NextResponse.json({ analysis });
+  } catch {
+    return NextResponse.json(
+      { error: "Δεν ήταν δυνατή η ανάλυση της φωτογραφίας." },
+      { status: 500 }
+    );
+  }
+}

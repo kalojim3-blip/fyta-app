@@ -61,7 +61,7 @@ export default function PlantsListPage() {
         </div>
         <Link
           href="/plants/new"
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-[#2D6A4F] px-3.5 text-sm font-semibold text-white"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-gradient-to-r from-[#059669] to-[#0D9488] px-4 text-sm font-bold text-white shadow-sm shadow-emerald-700/20 transition active:scale-95"
         >
           <Plus className="h-4 w-4" />
           Προσθήκη
@@ -93,8 +93,8 @@ export default function PlantsListPage() {
               onClick={() => setLocationFilter(tab.value)}
               className={`min-h-[38px] rounded-full px-3.5 text-xs font-semibold transition ${
                 locationFilter === tab.value
-                  ? "bg-[#2D6A4F] text-white"
-                  : "border border-[#E4E0D6] bg-white text-[#5F6F65]"
+                  ? "bg-gradient-to-r from-[#059669] to-[#0D9488] text-white shadow-xs"
+                  : "border border-[#DCE5E0] bg-white text-[#52635A]"
               }`}
             >
               {tab.label}
@@ -121,7 +121,7 @@ export default function PlantsListPage() {
             <Link
               key={plant.id}
               href={`/plants/${plant.id}`}
-              className="flex items-center gap-3.5 rounded-3xl border border-[#E4E0D6] bg-white p-3.5 shadow-xs transition active:bg-[#FAF9F5]"
+              className="flex items-center gap-3.5 rounded-3xl border border-[#DCE5E0] bg-white p-3.5 shadow-sm transition active:bg-[#F4F6F5]"
             >
               {plant.photo_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -150,11 +150,11 @@ export default function PlantsListPage() {
                 </div>
                 <div className="mt-1.5 flex items-center gap-2">
                   {plant.is_due_today ? (
-                    <span className="rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-semibold text-[#B45309]">
+                    <span className="rounded-full bg-gradient-to-r from-[#EA580C] to-[#D97706] px-2.5 py-0.5 text-[11px] font-bold text-white">
                       Έλεγχος σήμερα
                     </span>
                   ) : (
-                    <span className="rounded-full bg-[#E9F3EC] px-2.5 py-0.5 text-[11px] font-semibold text-[#1B4332]">
+                    <span className="rounded-full bg-[#E6F7F1] px-2.5 py-0.5 text-[11px] font-semibold text-[#065F46]">
                       Επόμενος: {formatGreekDate(plant.next_check_date)}
                     </span>
                   )}

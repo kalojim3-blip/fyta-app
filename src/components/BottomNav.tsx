@@ -46,7 +46,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Κύρια πλοήγηση"
-      className="fixed bottom-0 left-1/2 z-40 w-full max-w-[460px] -translate-x-1/2 border-t border-[#E4E0D6] bg-white/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-md"
+      className="fixed bottom-0 left-1/2 z-40 w-full max-w-[460px] -translate-x-1/2 border-t border-[#DCE5E0] bg-white/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-md"
     >
       <div className="grid grid-cols-4 gap-1">
         {items.map((item) => {
@@ -55,10 +55,10 @@ export function BottomNav() {
             <Link
               key={item.href}
               href={item.href}
-              className={`relative flex min-h-[52px] flex-col items-center justify-center rounded-xl px-1 py-1 text-xs font-medium transition ${
+              className={`relative flex min-h-[52px] flex-col items-center justify-center rounded-2xl px-1 py-1 text-xs font-semibold transition ${
                 item.active
-                  ? "bg-[#E9F3EC] text-[#1B4332]"
-                  : "text-[#5F6F65] active:bg-[#F4F1EA]"
+                  ? "bg-gradient-to-r from-[#059669] to-[#0D9488] text-white shadow-sm shadow-emerald-700/25"
+                  : "text-[#52635A] active:bg-[#EAF1EE]"
               }`}
             >
               <div className="relative">

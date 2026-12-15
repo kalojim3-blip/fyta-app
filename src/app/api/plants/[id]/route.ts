@@ -85,12 +85,17 @@ export async function PATCH(req: Request, context: RouteContext) {
       finalPhotoPath = null;
     }
 
+    const finalCareProfile = payload.hasCareProfileField
+      ? payload.care_profile
+      : (existing.care_profile ?? null);
+
     const potOrLocationChanged =
       existing.pot_size !== payload.pot_size ||
       existing.pot_material !== payload.pot_material ||
       existing.has_drainage !== payload.has_drainage ||
       existing.location !== payload.location ||
-      existing.name !== payload.name;
+      existing.name !== payload.name ||
+      payload.hasCareProfileField;
 
     const nextAdjustment = potOrLocationChanged ? 0 : existing.interval_adjustment_days;
 
@@ -104,6 +109,7 @@ export async function PATCH(req: Request, context: RouteContext) {
         hasDrainage: payload.has_drainage,
         potMaterial: payload.pot_material,
         location: payload.location,
+        careProfile: finalCareProfile,
         intervalAdjustmentDays: nextAdjustment,
       });
       const baseDate = existing.last_watered_at
@@ -124,6 +130,7 @@ export async function PATCH(req: Request, context: RouteContext) {
         has_drainage: payload.has_drainage,
         pot_material: payload.pot_material,
         location: payload.location,
+        care_profile: finalCareProfile,
         interval_adjustment_days: nextAdjustment,
         next_check_date: nextCheckDate,
         updated_at: new Date().toISOString(),

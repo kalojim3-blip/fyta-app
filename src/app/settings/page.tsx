@@ -143,7 +143,7 @@ export default function SettingsPage() {
           <button
             type="submit"
             disabled={saving}
-            className="min-h-[48px] w-full rounded-2xl bg-[#2D6A4F] text-sm font-bold text-white transition active:scale-95 disabled:opacity-60"
+            className="min-h-[48px] w-full rounded-2xl bg-gradient-to-r from-[#059669] to-[#0D9488] text-sm font-bold text-white shadow-sm shadow-emerald-700/20 transition active:scale-95 disabled:opacity-60"
           >
             {saving ? "Αποθήκευση..." : "Αλλαγή PIN"}
           </button>
@@ -168,12 +168,12 @@ export default function SettingsPage() {
       </section>
 
       {/* Οδηγίες εγκατάστασης στο Android */}
-      <section className="rounded-3xl border border-[#C6DEC9] bg-[#E9F3EC] p-4">
-        <div className="flex items-center gap-2 text-[#1B4332]">
+      <section className="rounded-3xl bg-gradient-to-br from-[#065F46] via-[#047857] to-[#0891B2] p-5 text-white shadow-lg">
+        <div className="flex items-center gap-2 text-white">
           <Smartphone className="h-5 w-5" />
-          <h2 className="text-base font-bold">Εγκατάσταση στο κινητό Android</h2>
+          <h2 className="text-base font-extrabold">Εγκατάσταση στο κινητό Android</h2>
         </div>
-        <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-[#1F2923]">
+        <ol className="mt-2.5 list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-white/95">
           <li>Ανοίξτε την εφαρμογή από τον Chrome στο κινητό σας.</li>
           <li>Πατήστε τις 3 τελείες (μενού) επάνω δεξιά.</li>
           <li>

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { usePathname } from "next/navigation";
 import { Database, Leaf, RefreshCw } from "lucide-react";
 import { useAppContext } from "./AppContext";
 import { BottomNav } from "./BottomNav";
@@ -8,6 +9,7 @@ import { PinScreen } from "./PinScreen";
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const { auth, refreshAuth } = useAppContext();
+  const pathname = usePathname();
 
   if (auth.loading) {
     return (
@@ -56,10 +58,12 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     return <PinScreen mode="login" onSuccess={refreshAuth} />;
   }
 
+  const isFullScreenWizard = pathname === "/plants/new";
+
   return (
-    <div className="min-h-dvh pb-24">
+    <div className={isFullScreenWizard ? "min-h-dvh" : "min-h-dvh pb-24"}>
       <main>{children}</main>
-      <BottomNav />
+      {!isFullScreenWizard && <BottomNav />}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import {
   PHOTO_BUCKET,
 } from "./supabase-server";
 import {
+  PlantCareProfile,
   PlantLocation,
   PlantRow,
   PlantWithMeta,
@@ -14,7 +15,7 @@ import {
   PotSize,
   WateringLogRow,
 } from "./types";
-import { calculateWateringPlan } from "./watering";
+import { calculateWateringPlan, sanitizeCareProfile } from "./watering";
 
 const VALID_POT_SIZES = new Set<PotSize>(["xs", "sm", "md", "lg", "xl"]);
 const VALID_MATERIALS = new Set<PotMaterial>(["plastic", "terracotta", "ceramic"]);
@@ -27,6 +28,8 @@ export interface ParsedPlantPayload {
   has_drainage: boolean;
   pot_material: PotMaterial;
   location: PlantLocation;
+  care_profile: PlantCareProfile | null;
+  hasCareProfileField: boolean;
   checkToday: boolean;
   removePhoto: boolean;
   photoFile: File | null;
@@ -77,6 +80,24 @@ export function validateAndParsePlantPayload(
   const rawNotes = typeof fields.notes === "string" ? fields.notes.trim() : "";
   const notes = rawNotes.length > 0 ? rawNotes.slice(0, 400) : null;
 
+  const hasCareProfileField = "care_profile" in fields;
+  let care_profile: PlantCareProfile | null = null;
+  if (hasCareProfileField) {
+    const rawProfile = fields.care_profile;
+    if (typeof rawProfile === "string") {
+      const trimmedProfile = rawProfile.trim();
+      if (trimmedProfile.length > 0 && trimmedProfile !== "null") {
+        try {
+          care_profile = sanitizeCareProfile(JSON.parse(trimmedProfile));
+        } catch {
+          care_profile = null;
+        }
+      }
+    } else if (rawProfile && typeof rawProfile === "object") {
+      care_profile = sanitizeCareProfile(rawProfile);
+    }
+  }
+
   if (photoFile && photoFile.size > 6 * 1024 * 1024) {
     return { ok: false, error: "Η φωτογραφία είναι πολύ μεγάλη (μέγιστο 6 MB)." };
   }
@@ -90,6 +111,8 @@ export function validateAndParsePlantPayload(
       has_drainage,
       pot_material: rawMaterial as PotMaterial,
       location: rawLocation as PlantLocation,
+      care_profile,
+      hasCareProfileField,
       checkToday,
       removePhoto,
       photoFile,
@@ -169,6 +192,7 @@ export async function hydratePlant(
     hasDrainage: plant.has_drainage,
     potMaterial: plant.pot_material,
     location: plant.location,
+    careProfile: plant.care_profile,
     intervalAdjustmentDays: plant.interval_adjustment_days,
   });
 
@@ -212,6 +236,7 @@ export function computeInitialCheckDate(
     hasDrainage: payload.has_drainage,
     potMaterial: payload.pot_material,
     location: payload.location,
+    careProfile: payload.care_profile,
     intervalAdjustmentDays,
   });
   return addDaysToDateString(today, plan.frequencyDays);

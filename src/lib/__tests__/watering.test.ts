@@ -6,6 +6,7 @@ import {
   detectSpeciesProfile,
   formatWaterAmount,
   getSeasonForMonth,
+  sanitizeCareProfile,
 } from "../watering";
 
 describe("watering logic", () => {
@@ -121,5 +122,82 @@ describe("watering logic", () => {
     expect(calculateSnoozeDays(15)).toBe(4);
     expect(clampIntervalAdjustment(99)).toBe(14);
     expect(clampIntervalAdjustment(-10)).toBe(-3);
+  });
+
+  it("sanitizes careProfile bounds and preserves species watering when renamed", () => {
+    const clamped = sanitizeCareProfile({
+      speciesProfile: "succulent",
+      recognizedSpecies: "Αλόη",
+      baseFrequencyDays: 60,
+      checkDepthMinCm: 7,
+      checkDepthMaxCm: 3,
+      waterFactor: 0.2,
+      noDrainageSensitivity: "high",
+      careTip: "Χρειάζεται πολύ φως.",
+    });
+
+    expect(clamped).not.toBeNull();
+    expect(clamped!.baseFrequencyDays).toBe(28);
+    expect(clamped!.checkDepthMinCm).toBe(3);
+    expect(clamped!.checkDepthMaxCm).toBe(7);
+    expect(clamped!.waterFactor).toBe(0.55);
+
+    const springDate = new Date("2026-04-15T10:00:00Z");
+    const renamedPlan = calculateWateringPlan(
+      {
+        name: "Το αγαπημένο μου γλαστράκι",
+        potSize: "md",
+        hasDrainage: true,
+        potMaterial: "ceramic",
+        location: "indoor",
+        careProfile: {
+          speciesProfile: "succulent",
+          recognizedSpecies: "Αλόη",
+          baseFrequencyDays: 16,
+          checkDepthMinCm: 5,
+          checkDepthMaxCm: 7,
+          waterFactor: 0.7,
+          noDrainageSensitivity: "high",
+          careTip: "Μην το ποτίζετε συχνά.",
+        },
+      },
+      springDate
+    );
+
+    expect(renamedPlan.profile).toBe("succulent");
+    expect(renamedPlan.frequencyDays).toBe(16);
+    expect(renamedPlan.checkDepthLabel).toContain("5–7 εκ.");
+    expect(renamedPlan.careTip).toBe("Μην το ποτίζετε συχνά.");
+  });
+
+  it("scales no-drainage water dose by sensitivity (high < medium < low)", () => {
+    const springDate = new Date("2026-04-15T10:00:00Z");
+    const makePlan = (noDrainageSensitivity: "high" | "medium" | "low") =>
+      calculateWateringPlan(
+        {
+          name: "Φυτό",
+          potSize: "lg",
+          hasDrainage: false,
+          potMaterial: "plastic",
+          location: "indoor",
+          careProfile: {
+            speciesProfile: "tropical",
+            baseFrequencyDays: 7,
+            checkDepthMinCm: 3,
+            checkDepthMaxCm: 4,
+            waterFactor: 1.0,
+            noDrainageSensitivity,
+          },
+        },
+        springDate
+      );
+
+    const high = makePlan("high");
+    const medium = makePlan("medium");
+    const low = makePlan("low");
+
+    expect(high.amountMl).toBeLessThan(medium.amountMl);
+    expect(medium.amountMl).toBeLessThan(low.amountMl);
+    expect(high.drainageTip).toContain("πολύ μικρή δόση");
   });
 });

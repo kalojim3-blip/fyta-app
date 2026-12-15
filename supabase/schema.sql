@@ -20,6 +20,7 @@ create table if not exists public.plants (
   has_drainage boolean not null default true,
   pot_material text not null check (pot_material in ('plastic', 'terracotta', 'ceramic')),
   location text not null check (location in ('indoor', 'balcony')),
+  care_profile jsonb,
   interval_adjustment_days integer not null default 0,
   last_watered_at timestamptz,
   next_check_date date not null,
@@ -53,5 +54,7 @@ revoke all on table public.app_settings, public.plants, public.watering_logs fro
 insert into storage.buckets (id, name, public)
 values ('plant-photos', 'plant-photos', false)
 on conflict (id) do nothing;
+
+alter table public.plants add column if not exists care_profile jsonb;
 
 notify pgrst, 'reload schema';

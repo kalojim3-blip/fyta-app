@@ -99,26 +99,30 @@ export default function TodayPage() {
 
   return (
     <div className="px-4 pt-5 pb-6">
-      <header className="mb-5 flex items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#2D6A4F]">
-            Σημερινός έλεγχος
-          </p>
-          <h1 className="mt-0.5 text-2xl font-bold text-[#1F2923]">Τα Φυτά μου</h1>
-          {seasonLabel && (
-            <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-[#E9F3EC] px-2.5 py-0.5 text-xs font-medium text-[#1B4332]">
-              <SunSnow className="h-3.5 w-3.5" />
-              <span>Εποχή: {seasonLabel}</span>
-            </div>
-          )}
+      <header className="mb-5 rounded-3xl bg-gradient-to-br from-[#065F46] via-[#047857] to-[#0891B2] p-5 text-white shadow-lg shadow-emerald-900/15">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-white/80">
+              Σημερινός έλεγχος
+            </p>
+            <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight">
+              Τα Φυτά μου
+            </h1>
+            {seasonLabel && (
+              <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-semibold text-white backdrop-blur-md">
+                <SunSnow className="h-3.5 w-3.5" />
+                <span>Εποχή: {seasonLabel}</span>
+              </div>
+            )}
+          </div>
+          <Link
+            href="/plants/new"
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-2xl bg-white px-4 text-sm font-bold text-[#065F46] shadow-md transition active:scale-95"
+          >
+            <Plus className="h-4 w-4" />
+            Νέο φυτό
+          </Link>
         </div>
-        <Link
-          href="/plants/new"
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-[#2D6A4F] px-3.5 text-sm font-semibold text-white shadow-xs transition active:scale-95"
-        >
-          <Plus className="h-4 w-4" />
-          Νέο φυτό
-        </Link>
       </header>
 
       {toast && (
@@ -144,20 +148,20 @@ export default function TodayPage() {
           </button>
         </div>
       ) : plants.length === 0 ? (
-        <div className="rounded-3xl border border-[#E4E0D6] bg-white p-7 text-center shadow-xs">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E9F3EC] text-[#2D6A4F]">
+        <div className="rounded-3xl bg-gradient-to-br from-[#065F46] via-[#059669] to-[#0D9488] p-7 text-center text-white shadow-xl">
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-white/20 text-white backdrop-blur-md">
             <Sprout className="h-7 w-7" />
           </div>
-          <h2 className="text-lg font-bold text-[#1F2923]">
+          <h2 className="text-xl font-extrabold">
             Δεν έχετε προσθέσει ακόμη φυτά
           </h2>
-          <p className="mt-1.5 text-sm leading-relaxed text-[#5F6F65]">
-            Προσθέστε το πρώτο σας φυτό και θα υπολογίσουμε αυτόματα πότε και πόσο
-            νερό χρειάζεται.
+          <p className="mt-1.5 text-sm leading-relaxed text-white/90">
+            Βγάλτε μια φωτογραφία και θα αναγνωρίσουμε αυτόματα το φυτό, τη γλάστρα και
+            πόσο νερό χρειάζεται.
           </p>
           <Link
             href="/plants/new"
-            className="mt-5 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#2D6A4F] px-6 text-sm font-bold text-white"
+            className="mt-5 inline-flex min-h-[50px] items-center justify-center gap-2 rounded-2xl bg-white px-6 text-sm font-extrabold text-[#065F46] shadow-lg transition active:scale-95"
           >
             <Plus className="h-4 w-4" />
             Προσθήκη πρώτου φυτού
@@ -174,12 +178,12 @@ export default function TodayPage() {
             </div>
 
             {duePlants.length === 0 ? (
-              <div className="rounded-3xl border border-[#C6DEC9] bg-[#E9F3EC] p-5 text-center">
-                <CheckCircle2 className="mx-auto h-9 w-9 text-[#2D6A4F]" />
-                <p className="mt-2 text-base font-bold text-[#1B4332]">
+              <div className="rounded-3xl bg-gradient-to-br from-[#059669] to-[#0D9488] p-6 text-center text-white shadow-lg shadow-emerald-900/15">
+                <CheckCircle2 className="mx-auto h-10 w-10 text-white" />
+                <p className="mt-2 text-lg font-extrabold">
                   Όλα τα φυτά είναι εντάξει για σήμερα!
                 </p>
-                <p className="mt-1 text-xs text-[#2D6A4F]">
+                <p className="mt-1 text-xs text-white/90">
                   Μπορείτε να δείτε παρακάτω πότε έρχονται τα επόμενα ποτίσματα.
                 </p>
               </div>
@@ -191,7 +195,7 @@ export default function TodayPage() {
                   return (
                     <article
                       key={plant.id}
-                      className="overflow-hidden rounded-3xl border border-[#E4E0D6] bg-white shadow-xs"
+                      className="animate-card-pop overflow-hidden rounded-3xl border border-[#DCE5E0] bg-white shadow-sm"
                     >
                       <Link
                         href={`/plants/${plant.id}`}
@@ -224,12 +228,12 @@ export default function TodayPage() {
                               {LOCATION_LABELS[plant.location]}
                             </span>
                             {plant.is_overdue ? (
-                              <span className="rounded-full bg-[#FEF3C7] px-2 py-0.5 font-semibold text-[#B45309]">
+                              <span className="rounded-full bg-gradient-to-r from-[#EA580C] to-[#D97706] px-2.5 py-0.5 font-bold text-white">
                                 Καθυστέρηση {overdueDays}{" "}
                                 {overdueDays === 1 ? "ημέρα" : "ημέρες"}
                               </span>
                             ) : (
-                              <span className="rounded-full bg-[#E9F3EC] px-2 py-0.5 font-semibold text-[#1B4332]">
+                              <span className="rounded-full bg-gradient-to-r from-[#059669] to-[#0D9488] px-2.5 py-0.5 font-bold text-white">
                                 Σήμερα
                               </span>
                             )}
@@ -262,7 +266,7 @@ export default function TodayPage() {
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleAction(plant.id, "water")}
-                          className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#2D6A4F] px-3 text-sm font-bold text-white transition active:scale-95 disabled:opacity-60"
+                          className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-[#059669] to-[#0D9488] px-3 text-sm font-bold text-white shadow-sm shadow-emerald-700/20 transition active:scale-95 disabled:opacity-60"
                         >
                           {isBusy ? (
                             <Loader2 className="h-4 w-4 animate-spin" />

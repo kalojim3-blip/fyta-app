@@ -118,7 +118,7 @@ export function PinScreen({ mode, onSuccess }: PinScreenProps) {
   return (
     <div className="flex min-h-dvh flex-col justify-between px-6 py-10">
       <div className="flex flex-col items-center text-center pt-4">
-        <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-3xl bg-[#2D6A4F] text-[#F7F5F0] shadow-md shadow-[#2D6A4F]/20">
+        <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-3xl bg-gradient-to-br from-[#059669] to-[#0D9488] text-white shadow-lg shadow-emerald-700/25">
           {mode === "setup" ? <Leaf className="h-8 w-8" /> : <Lock className="h-7 w-7" />}
         </div>
         <h1 className="text-2xl font-bold tracking-tight text-[#1F2923]">{title}</h1>
@@ -139,7 +139,7 @@ export function PinScreen({ mode, onSuccess }: PinScreenProps) {
                 key={index}
                 className={`h-4 w-4 rounded-full border-2 transition-all duration-150 ${
                   filled
-                    ? "scale-110 border-[#2D6A4F] bg-[#2D6A4F]"
+                    ? "scale-110 border-[#059669] bg-[#059669]"
                     : "border-[#C8D3CB] bg-white"
                 }`}
               />

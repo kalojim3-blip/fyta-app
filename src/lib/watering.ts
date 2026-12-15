@@ -1,5 +1,7 @@
 import { getAthensMonth } from "./dates";
 import {
+  NoDrainageSensitivity,
+  PlantCareProfile,
   PlantLocation,
   PotMaterial,
   PotSize,
@@ -14,6 +16,7 @@ export interface WateringInput {
   hasDrainage: boolean;
   potMaterial: PotMaterial;
   location: PlantLocation;
+  careProfile?: PlantCareProfile | null;
   intervalAdjustmentDays?: number;
 }
 
@@ -296,6 +299,98 @@ export function calculateSnoozeDays(frequencyDays: number): number {
   return 4;
 }
 
+const VALID_SPECIES_PROFILES = new Set<SpeciesProfile>([
+  "succulent",
+  "thirsty",
+  "mediterranean",
+  "tropical",
+]);
+
+const VALID_SENSITIVITIES = new Set<NoDrainageSensitivity>(["low", "medium", "high"]);
+
+function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, value));
+}
+
+function cleanOptionalText(value: unknown, maxLength: number): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim().slice(0, maxLength);
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+/**
+ * Επικυρώνει και περιορίζει σε ασφαλή όρια το προφίλ φροντίδας από AI ή βάση.
+ */
+export function sanitizeCareProfile(raw: unknown): PlantCareProfile | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return null;
+  }
+
+  const obj = raw as Record<string, unknown>;
+  const speciesProfile =
+    typeof obj.speciesProfile === "string" &&
+    VALID_SPECIES_PROFILES.has(obj.speciesProfile as SpeciesProfile)
+      ? (obj.speciesProfile as SpeciesProfile)
+      : null;
+
+  if (!speciesProfile) {
+    return null;
+  }
+
+  const baseFrequencyDays = Math.round(
+    clampNumber(obj.baseFrequencyDays, 2, 28, BASE_FREQUENCY_DAYS[speciesProfile])
+  );
+  const rawMin = Math.round(clampNumber(obj.checkDepthMinCm, 1, 10, 2));
+  const rawMax = Math.round(clampNumber(obj.checkDepthMaxCm, 1, 10, Math.max(rawMin, 4)));
+  const checkDepthMinCm = Math.min(rawMin, rawMax);
+  const checkDepthMaxCm = Math.max(rawMin, rawMax);
+  const waterFactor = Number(
+    clampNumber(obj.waterFactor, 0.55, 1.35, SPECIES_WATER_FACTOR[speciesProfile]).toFixed(2)
+  );
+  const noDrainageSensitivity =
+    typeof obj.noDrainageSensitivity === "string" &&
+    VALID_SENSITIVITIES.has(obj.noDrainageSensitivity as NoDrainageSensitivity)
+      ? (obj.noDrainageSensitivity as NoDrainageSensitivity)
+      : "medium";
+
+  return {
+    speciesProfile,
+    recognizedSpecies: cleanOptionalText(obj.recognizedSpecies, 80),
+    baseFrequencyDays,
+    checkDepthMinCm,
+    checkDepthMaxCm,
+    checkDepthLabel: cleanOptionalText(obj.checkDepthLabel, 140),
+    waterFactor,
+    noDrainageSensitivity,
+    careTip: cleanOptionalText(obj.careTip, 220),
+  };
+}
+
+function formatDepthRangeLabel(
+  profile: SpeciesProfile,
+  minCm: number,
+  maxCm: number
+): string {
+  const range = minCm === maxCm ? `${minCm}` : `${minCm}–${maxCm}`;
+  if (profile === "succulent") {
+    return `Να έχει στεγνώσει εντελώς το χώμα (${range} εκ. βάθος)`;
+  }
+  return `Όταν στεγνώσουν τα πρώτα ${range} εκ. χώματος`;
+}
+
+const NO_DRAINAGE_FREQ_FACTOR: Record<NoDrainageSensitivity, number> = {
+  low: 1.1,
+  medium: 1.15,
+  high: 1.22,
+};
+
+const NO_DRAINAGE_WATER_FACTOR: Record<NoDrainageSensitivity, number> = {
+  low: 0.75,
+  medium: 0.65,
+  high: 0.55,
+};
+
 /**
  * Υπολογίζει βάθος ελέγχου χώματος, συχνότητα σε ημέρες και ποσότητα νερού.
  */
@@ -303,14 +398,19 @@ export function calculateWateringPlan(
   input: WateringInput,
   now: Date = new Date()
 ): WateringPlan {
-  const profile = detectSpeciesProfile(input.name);
+  const careProfile = sanitizeCareProfile(input.careProfile);
+  const profile = careProfile ? careProfile.speciesProfile : detectSpeciesProfile(input.name);
   const season = getSeasonForMonth(getAthensMonth(now));
 
-  const baseFreq = BASE_FREQUENCY_DAYS[profile];
+  const baseFreq = careProfile ? careProfile.baseFrequencyDays : BASE_FREQUENCY_DAYS[profile];
   const sizeFactor = POT_SIZE_FREQ_FACTOR[input.potSize];
   const materialFactor = MATERIAL_FREQ_FACTOR[input.potMaterial];
   const seasonLocationFactor = SEASON_LOCATION_FACTOR[season][input.location];
-  const drainageFreqFactor = input.hasDrainage ? 1.0 : 1.15;
+  const drainageFreqFactor = input.hasDrainage
+    ? 1.0
+    : careProfile
+      ? NO_DRAINAGE_FREQ_FACTOR[careProfile.noDrainageSensitivity]
+      : 1.15;
 
   const computedDays = Math.round(
     baseFreq *
@@ -324,13 +424,18 @@ export function calculateWateringPlan(
   const frequencyDays = Math.max(1, Math.min(45, computedDays + adjustment));
 
   const baseMl = BASE_WATER_ML[input.potSize];
-  const drainageWaterFactor = input.hasDrainage ? 1.0 : 0.65;
+  const drainageWaterFactor = input.hasDrainage
+    ? 1.0
+    : careProfile
+      ? NO_DRAINAGE_WATER_FACTOR[careProfile.noDrainageSensitivity]
+      : 0.65;
   const seasonWaterFactor =
     season === "winter" ? 0.85 : season === "summer" && input.location === "balcony" ? 1.1 : 1.0;
+  const speciesWaterFactor = careProfile ? careProfile.waterFactor : SPECIES_WATER_FACTOR[profile];
 
   const rawMl =
     baseMl *
-    SPECIES_WATER_FACTOR[profile] *
+    speciesWaterFactor *
     MATERIAL_WATER_FACTOR[input.potMaterial] *
     drainageWaterFactor *
     seasonWaterFactor;
@@ -339,17 +444,25 @@ export function calculateWateringPlan(
 
   const drainageTip = input.hasDrainage
     ? null
-    : "Γλάστρα χωρίς τρύπες: δίνουμε μειωμένη δόση νερού για να μη σαπίσουν οι ρίζες.";
+    : careProfile?.noDrainageSensitivity === "high"
+      ? "Προσοχή — γλάστρα χωρίς τρύπες: αυτό το φυτό είναι ευαίσθητο σε στάσιμο νερό, δίνουμε πολύ μικρή δόση."
+      : "Γλάστρα χωρίς τρύπες: δίνουμε μειωμένη δόση νερού για να μη σαπίσουν οι ρίζες.";
+
+  const checkDepthLabel = careProfile
+    ? careProfile.checkDepthLabel ||
+      formatDepthRangeLabel(profile, careProfile.checkDepthMinCm, careProfile.checkDepthMaxCm)
+    : getCheckDepthLabel(profile, input.potSize);
 
   return {
     frequencyDays,
     amountMl,
     waterDisplay: formatWaterAmount(amountMl),
-    checkDepthLabel: getCheckDepthLabel(profile, input.potSize),
+    checkDepthLabel,
     season,
     seasonLabel: SEASON_LABELS[season],
     profile,
     profileLabel: PROFILE_LABELS[profile],
     drainageTip,
+    careTip: careProfile?.careTip ?? null,
   };
 }

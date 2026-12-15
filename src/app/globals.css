@@ -1,13 +1,13 @@
 @import "tailwindcss";
 
 :root {
-  --bg-page: #F7F5F0;
-  --bg-desktop: #EAE6DD;
-  --ink-primary: #1F2923;
-  --ink-muted: #5F6F65;
-  --brand: #2D6A4F;
-  --brand-deep: #1B4332;
-  --brand-soft: #E9F3EC;
+  --bg-page: #F4F6F5;
+  --bg-desktop: #E4EBE7;
+  --ink-primary: #13221B;
+  --ink-muted: #52635A;
+  --brand: #059669;
+  --brand-deep: #065F46;
+  --brand-soft: #E6F7F1;
 }
 
 html,
@@ -26,6 +26,76 @@ body {
   80% { transform: translateX(5px); }
 }
 
+@keyframes wrappedNext {
+  0% {
+    opacity: 0;
+    transform: translateX(28px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes wrappedPrev {
+  0% {
+    opacity: 0;
+    transform: translateX(-28px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes scanBeam {
+  0%, 100% {
+    transform: translateY(-10%);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translateY(105%);
+    opacity: 0.9;
+  }
+}
+
+@keyframes cardPop {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .animate-shake {
   animation: shake 0.35s ease-in-out;
+}
+
+.animate-wrapped-next {
+  animation: wrappedNext 0.34s cubic-bezier(0.22, 1.15, 0.36, 1) both;
+}
+
+.animate-wrapped-prev {
+  animation: wrappedPrev 0.34s cubic-bezier(0.22, 1.15, 0.36, 1) both;
+}
+
+.animate-scan-beam {
+  animation: scanBeam 1.9s ease-in-out infinite;
+}
+
+.animate-card-pop {
+  animation: cardPop 0.3s cubic-bezier(0.22, 1.15, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-shake,
+  .animate-wrapped-next,
+  .animate-wrapped-prev,
+  .animate-scan-beam,
+  .animate-card-pop {
+    animation: none;
+  }
 }

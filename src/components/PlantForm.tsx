@@ -16,6 +16,8 @@ import { useAppContext } from "@/components/AppContext";
 import { compressImageFile } from "@/lib/image-compress";
 import {
   LOCATION_OPTIONS,
+  PlantAnalysisResult,
+  PlantCareProfile,
   PlantLocation,
   PlantWithMeta,
   POT_MATERIAL_OPTIONS,
@@ -49,6 +51,9 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
   );
   const [notes, setNotes] = useState(initialPlant?.notes ?? "");
   const [checkToday, setCheckToday] = useState<boolean>(mode === "create");
+  const [careProfile, setCareProfile] = useState<PlantCareProfile | null>(
+    initialPlant?.care_profile ?? null
+  );
 
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(
@@ -58,6 +63,8 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
 
   const [submitting, setSubmitting] = useState(false);
   const [compressing, setCompressing] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [analysisMessage, setAnalysisMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const livePlan = useMemo(
@@ -68,9 +75,10 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
         hasDrainage,
         potMaterial,
         location,
+        careProfile,
         intervalAdjustmentDays: initialPlant?.interval_adjustment_days ?? 0,
       }),
-    [name, potSize, hasDrainage, potMaterial, location, initialPlant?.interval_adjustment_days]
+    [name, potSize, hasDrainage, potMaterial, location, careProfile, initialPlant?.interval_adjustment_days]
   );
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -96,8 +104,44 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
     setPhotoFile(null);
     setPhotoPreview(null);
     setRemovePhoto(true);
+    setAnalysisMessage(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
+    }
+  };
+
+  const handleAnalyzeNewPhoto = async () => {
+    if (!photoFile) return;
+    setAnalyzing(true);
+    setError(null);
+    setAnalysisMessage(null);
+    try {
+      const fd = new FormData();
+      fd.append("photo", photoFile);
+      const res = await fetch("/api/plants/analyze", { method: "POST", body: fd });
+      const data = (await res.json()) as { analysis?: PlantAnalysisResult };
+      if (!res.ok || !data.analysis) {
+        setAnalysisMessage("Δεν ήταν δυνατή η αυτόματη αναγνώριση αυτή τη στιγμή.");
+        return;
+      }
+      const a = data.analysis;
+      if (a.speciesCandidates[0]) {
+        setName(a.speciesCandidates[0].name);
+        setCareProfile(a.speciesCandidates[0].careProfile);
+      }
+      if (a.potSizeRanking[0]) setPotSize(a.potSizeRanking[0]);
+      if (a.potMaterialRanking[0]) setPotMaterial(a.potMaterialRanking[0]);
+      setHasDrainage(a.hasDrainage);
+      setLocation(a.location);
+      setAnalysisMessage(
+        a.source === "gemini"
+          ? "Τα στοιχεία ενημερώθηκαν από τη νέα φωτογραφία."
+          : a.notice || "Εφαρμόστηκαν προτεινόμενες τιμές."
+      );
+    } catch {
+      setAnalysisMessage("Πρόβλημα σύνδεσης κατά την αναγνώριση.");
+    } finally {
+      setAnalyzing(false);
     }
   };
 
@@ -122,6 +166,10 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
       formData.append("notes", notes.trim());
       formData.append("check_today", String(checkToday));
       formData.append("remove_photo", String(removePhoto));
+      formData.append(
+        "care_profile",
+        careProfile ? JSON.stringify(careProfile) : "null"
+      );
       if (photoFile) {
         formData.append("photo", photoFile);
       }
@@ -196,6 +244,28 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
                 Αφαίρεση
               </button>
             </div>
+            {photoFile && (
+              <div className="border-t border-[#E4E0D6] bg-[#F4F6F5] px-2.5 py-2">
+                <button
+                  type="button"
+                  disabled={analyzing}
+                  onClick={() => void handleAnalyzeNewPhoto()}
+                  className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#059669] to-[#0D9488] px-3 text-xs font-bold text-white shadow-xs transition active:scale-[0.99] disabled:opacity-60"
+                >
+                  {analyzing ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-4 w-4" />
+                  )}
+                  {analyzing ? "Αναγνώριση φωτογραφίας..." : "Αναγνώριση από φωτογραφία"}
+                </button>
+                {analysisMessage && (
+                  <p className="mt-1.5 text-center text-[11px] font-medium text-[#065F46]">
+                    {analysisMessage}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         ) : (
           <button
@@ -220,7 +290,7 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
                   Επιλογή ή λήψη φωτογραφίας
                 </span>
                 <span className="text-xs text-[#5F6F65]">
-                  Προαιρετικό στη Φάση 1
+                  Προαιρετική φωτογραφία φυτού & γλάστρας
                 </span>
               </>
             )}
@@ -239,7 +309,10 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
           required
           maxLength={80}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value);
+            setCareProfile(null);
+          }}
           placeholder="π.χ. Μονστέρα, Βασιλικός, Κάκτος..."
           className="mt-2 min-h-[48px] w-full rounded-2xl border border-[#D7D2C5] bg-[#FAF9F5] px-4 text-base text-[#1F2923] placeholder:text-[#8E9B92] focus:border-[#2D6A4F] focus:bg-white focus:outline-none"
         />
@@ -248,7 +321,10 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
             <button
               key={suggestion}
               type="button"
-              onClick={() => setName(suggestion)}
+              onClick={() => {
+                setName(suggestion);
+                setCareProfile(null);
+              }}
               className={`rounded-full px-3 py-1 text-xs font-medium transition ${
                 name.trim().toLowerCase() === suggestion.toLowerCase()
                   ? "bg-[#2D6A4F] text-white"
@@ -407,28 +483,38 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
       </section>
 
       {/* Ζωντανή προεπισκόπηση έξυπνου υπολογισμού */}
-      <section className="rounded-3xl border border-[#C6DEC9] bg-[#E9F3EC] p-4">
-        <div className="flex items-center gap-2 text-sm font-bold text-[#1B4332]">
-          <Sparkles className="h-4 w-4" />
-          <span>Έξυπνη πρόταση ποτίσματος ({livePlan.seasonLabel})</span>
+      <section className="rounded-3xl bg-gradient-to-br from-[#065F46] via-[#047857] to-[#0891B2] p-4 text-white shadow-lg">
+        <div className="flex items-center justify-between gap-2 text-sm font-bold">
+          <span className="inline-flex items-center gap-2">
+            <Sparkles className="h-4 w-4" />
+            Έξυπνη πρόταση ποτίσματος ({livePlan.seasonLabel})
+          </span>
+          <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-bold backdrop-blur-md">
+            Κάθε {livePlan.frequencyDays} ημέρες
+          </span>
         </div>
-        <div className="mt-2.5 space-y-1.5 text-sm text-[#1F2923]">
+        <div className="mt-3 space-y-2 text-sm text-white/95">
           <div className="flex items-start gap-2">
-            <Droplets className="mt-0.5 h-4 w-4 shrink-0 text-[#0284C7]" />
+            <Droplets className="mt-0.5 h-4 w-4 shrink-0 text-cyan-200" />
             <span>
               <strong>Ποσότητα:</strong> {livePlan.waterDisplay}
             </span>
           </div>
           <div className="flex items-start gap-2">
-            <Ruler className="mt-0.5 h-4 w-4 shrink-0 text-[#2D6A4F]" />
+            <Ruler className="mt-0.5 h-4 w-4 shrink-0 text-emerald-200" />
             <span>
               <strong>Έλεγχος κάθε {livePlan.frequencyDays} ημέρες:</strong>{" "}
               {livePlan.checkDepthLabel}
             </span>
           </div>
           {livePlan.drainageTip && (
-            <p className="pt-1 text-xs font-medium text-[#B45309]">
+            <p className="rounded-2xl bg-amber-950/35 px-3 py-2 text-xs font-medium text-amber-100">
               {livePlan.drainageTip}
+            </p>
+          )}
+          {livePlan.careTip && (
+            <p className="rounded-2xl bg-white/15 px-3 py-2 text-xs font-medium text-white">
+              {livePlan.careTip}
             </p>
           )}
         </div>
@@ -442,8 +528,8 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
 
       <button
         type="submit"
-        disabled={submitting || compressing}
-        className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2D6A4F] px-6 text-base font-bold text-white shadow-md shadow-[#2D6A4F]/20 transition active:scale-[0.99] disabled:opacity-60"
+        disabled={submitting || compressing || analyzing}
+        className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#059669] to-[#0D9488] px-6 text-base font-bold text-white shadow-lg shadow-emerald-700/25 transition active:scale-[0.99] disabled:opacity-60"
       >
         {submitting ? (
           <>

@@ -46,6 +46,7 @@ export async function POST(req: Request, context: RouteContext) {
     hasDrainage: plant.has_drainage,
     potMaterial: plant.pot_material,
     location: plant.location,
+    careProfile: plant.care_profile,
     intervalAdjustmentDays: plant.interval_adjustment_days,
   });
 

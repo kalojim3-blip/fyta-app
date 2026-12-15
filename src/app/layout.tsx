@@ -27,7 +27,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   viewportFit: "cover",
-  themeColor: "#2D6A4F",
+  themeColor: "#047857",
 };
 
 export default function RootLayout({
@@ -39,7 +39,7 @@ export default function RootLayout({
     <html lang="el">
       <body className="min-h-dvh antialiased">
         <PwaRegister />
-        <div className="mx-auto min-h-dvh max-w-[460px] bg-[#F7F5F0] shadow-xl shadow-stone-900/10">
+        <div className="mx-auto min-h-dvh max-w-[460px] bg-[#F4F6F5] shadow-xl shadow-stone-900/10">
           <AppProvider>
             <AuthGate>{children}</AuthGate>
           </AppProvider>

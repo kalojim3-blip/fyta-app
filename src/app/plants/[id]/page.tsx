@@ -237,74 +237,100 @@ export default function PlantDetailPage({
       )}
 
       {/* Φωτογραφία & τίτλος */}
-      <section className="overflow-hidden rounded-3xl border border-[#E4E0D6] bg-white shadow-xs">
+      <section className="overflow-hidden rounded-3xl border border-[#DCE5E0] bg-white shadow-sm">
         {plant.photo_url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={plant.photo_url}
-            alt={plant.name}
-            className="h-60 w-full object-cover"
-          />
+          <div className="relative">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={plant.photo_url}
+              alt={plant.name}
+              className="h-64 w-full object-cover"
+            />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/65 to-transparent" />
+            <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-4 text-white">
+              <div className="min-w-0">
+                <h1 className="truncate text-2xl font-extrabold drop-shadow-xs">
+                  {plant.name}
+                </h1>
+                <p className="text-xs font-medium text-white/90">
+                  {plant.plan.profileLabel}
+                </p>
+              </div>
+              {plant.is_due_today ? (
+                <span className="shrink-0 rounded-full bg-gradient-to-r from-[#EA580C] to-[#D97706] px-3 py-1 text-xs font-bold text-white shadow-sm">
+                  Για έλεγχο σήμερα
+                </span>
+              ) : (
+                <span className="shrink-0 rounded-full bg-white/25 px-3 py-1 text-xs font-bold text-white backdrop-blur-md">
+                  Σε {plant.days_until_check}{" "}
+                  {plant.days_until_check === 1 ? "ημέρα" : "ημέρες"}
+                </span>
+              )}
+            </div>
+          </div>
         ) : (
-          <div className="flex h-40 w-full items-center justify-center bg-[#E9F3EC] text-[#2D6A4F]">
-            <Sprout className="h-14 w-14" />
+          <div className="bg-gradient-to-br from-[#065F46] via-[#047857] to-[#0891B2] p-5 text-white">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-3">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-md">
+                  <Sprout className="h-6 w-6" />
+                </div>
+                <div>
+                  <h1 className="text-2xl font-extrabold">{plant.name}</h1>
+                  <p className="text-xs font-medium text-white/85">
+                    {plant.plan.profileLabel}
+                  </p>
+                </div>
+              </div>
+              {plant.is_due_today ? (
+                <span className="shrink-0 rounded-full bg-gradient-to-r from-[#EA580C] to-[#D97706] px-3 py-1 text-xs font-bold text-white">
+                  Για έλεγχο σήμερα
+                </span>
+              ) : (
+                <span className="shrink-0 rounded-full bg-white/20 px-3 py-1 text-xs font-bold text-white backdrop-blur-md">
+                  Σε {plant.days_until_check}{" "}
+                  {plant.days_until_check === 1 ? "ημέρα" : "ημέρες"}
+                </span>
+              )}
+            </div>
           </div>
         )}
-        <div className="p-4">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h1 className="text-2xl font-bold text-[#1F2923]">{plant.name}</h1>
-              <p className="mt-0.5 text-xs font-medium text-[#5F6F65]">
-                {plant.plan.profileLabel}
-              </p>
-            </div>
-            {plant.is_due_today ? (
-              <span className="shrink-0 rounded-full bg-[#FEF3C7] px-3 py-1 text-xs font-bold text-[#B45309]">
-                Για έλεγχο σήμερα
-              </span>
-            ) : (
-              <span className="shrink-0 rounded-full bg-[#E9F3EC] px-3 py-1 text-xs font-bold text-[#1B4332]">
-                Σε {plant.days_until_check}{" "}
-                {plant.days_until_check === 1 ? "ημέρα" : "ημέρες"}
-              </span>
-            )}
-          </div>
-
-          {plant.notes && (
-            <p className="mt-3 rounded-2xl bg-[#FAF9F5] px-3.5 py-2.5 text-sm text-[#4C5C52]">
+        {plant.notes && (
+          <div className="p-4">
+            <p className="rounded-2xl bg-[#F4F6F5] px-3.5 py-2.5 text-sm text-[#3F4E46]">
               {plant.notes}
             </p>
-          )}
-        </div>
+          </div>
+        )}
       </section>
 
       {/* Έξυπνο πρόγραμμα ποτίσματος */}
-      <section className="rounded-3xl border border-[#C6DEC9] bg-[#E9F3EC] p-4 space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-[#1B4332]">
+      <section className="rounded-3xl bg-gradient-to-br from-[#065F46] via-[#047857] to-[#0891B2] p-4 text-white shadow-lg space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-extrabold">
             Οδηγίες φροντίδας ({plant.plan.seasonLabel})
           </h2>
-          <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-xs font-semibold text-[#1B4332]">
+          <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-bold backdrop-blur-md">
             Κάθε {plant.plan.frequencyDays} ημέρες
           </span>
         </div>
 
-        <div className="space-y-2 text-sm text-[#1F2923]">
+        <div className="space-y-2 text-sm text-white/95">
           <div className="flex items-start gap-2.5">
-            <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-[#2D6A4F]" />
+            <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-emerald-200" />
             <span>
               <strong>Επόμενος έλεγχος:</strong>{" "}
               {plant.is_due_today ? "Σήμερα" : formatGreekDate(plant.next_check_date)}
             </span>
           </div>
           <div className="flex items-start gap-2.5">
-            <Ruler className="mt-0.5 h-4 w-4 shrink-0 text-[#2D6A4F]" />
+            <Ruler className="mt-0.5 h-4 w-4 shrink-0 text-emerald-200" />
             <span>
               <strong>Βάθος ελέγχου:</strong> {plant.plan.checkDepthLabel}
             </span>
           </div>
           <div className="flex items-start gap-2.5">
-            <Droplets className="mt-0.5 h-4 w-4 shrink-0 text-[#0284C7]" />
+            <Droplets className="mt-0.5 h-4 w-4 shrink-0 text-cyan-200" />
             <span>
               <strong>Ποσότητα νερού:</strong> {plant.plan.waterDisplay}
             </span>
@@ -312,8 +338,14 @@ export default function PlantDetailPage({
         </div>
 
         {plant.plan.drainageTip && (
-          <p className="rounded-2xl bg-white/70 px-3 py-2 text-xs font-medium text-[#B45309]">
+          <p className="rounded-2xl bg-amber-950/35 px-3 py-2 text-xs font-medium text-amber-100">
             {plant.plan.drainageTip}
+          </p>
+        )}
+
+        {plant.plan.careTip && (
+          <p className="rounded-2xl bg-white/15 px-3 py-2 text-xs font-medium text-white backdrop-blur-md">
+            {plant.plan.careTip}
           </p>
         )}
       </section>
@@ -326,7 +358,7 @@ export default function PlantDetailPage({
               type="button"
               disabled={busy}
               onClick={() => void handleWater(false)}
-              className="flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl bg-[#2D6A4F] px-3 text-sm font-bold text-white transition active:scale-95 disabled:opacity-60"
+              className="flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-[#059669] to-[#0D9488] px-3 text-sm font-bold text-white shadow-sm shadow-emerald-700/20 transition active:scale-95 disabled:opacity-60"
             >
               {busy ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -353,8 +385,8 @@ export default function PlantDetailPage({
           onClick={() => void handleWater(true)}
           className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold transition active:scale-95 disabled:opacity-60 ${
             plant.is_due_today
-              ? "border border-[#E4E0D6] bg-[#FAF9F5] text-[#4C5C52]"
-              : "bg-[#2D6A4F] font-bold text-white"
+              ? "border border-[#DCE5E0] bg-[#F4F6F5] text-[#4C5C52]"
+              : "bg-gradient-to-r from-[#059669] to-[#0D9488] font-bold text-white shadow-sm shadow-emerald-700/20"
           }`}
         >
           <Droplets className="h-4 w-4" />
