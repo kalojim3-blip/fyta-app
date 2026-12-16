@@ -115,6 +115,120 @@
   --nav-active-shadow: #164C78;
 }
 
+[data-theme="retro"] {
+  --bg-desktop: #8BAC0F;
+  --bg-page: #E8F4C8;
+  --surface-card: #F6FBE4;
+  --surface-soft: #D7E9A8;
+  --surface-tinted: #C5E489;
+  --ink-primary: #0F380F;
+  --ink-secondary: #2B592B;
+  --ink-border: #0F380F;
+  --border-soft: #5D8B2F;
+  --shadow-hard: #0F380F;
+  --hero-from: #1C6B32;
+  --hero-via: #2B8A3E;
+  --hero-to: #338B3A;
+  --hero-border: #0F380F;
+  --btn-primary-bg: #2B8A3E;
+  --btn-primary-to: #1D6E2E;
+  --btn-primary-text: #FFFFFF;
+  --btn-primary-shadow: #0F380F;
+  --btn-primary-border: #0F380F;
+  --btn-secondary-bg: #F6D85B;
+  --btn-secondary-border: #0F380F;
+  --btn-secondary-shadow: #0F380F;
+  --btn-secondary-text: #0F380F;
+  --accent-warm: #D93E2B;
+  --accent-warm-to: #F06A3E;
+  --accent-warm-soft: #FAD5CC;
+  --accent-warm-text: #8A1E12;
+  --accent-water: #1F78C8;
+  --accent-water-soft: #CCE9FF;
+  --accent-sun: #F4C430;
+  --accent-leaf: #2B8A3E;
+  --nav-bg: #DCEBA8;
+  --nav-active-bg: #2B8A3E;
+  --nav-active-text: #FFFFFF;
+  --nav-active-shadow: #0F380F;
+}
+
+[data-theme="arcade"] {
+  --bg-desktop: #070514;
+  --bg-page: #0F0B24;
+  --surface-card: #181238;
+  --surface-soft: #221A4B;
+  --surface-tinted: #1D2C4D;
+  --ink-primary: #F2F7FF;
+  --ink-secondary: #B4C2EB;
+  --ink-border: #00E5FF;
+  --border-soft: #3D317A;
+  --shadow-hard: rgba(0, 229, 255, 0.28);
+  --hero-from: #240A5C;
+  --hero-via: #4F148A;
+  --hero-to: #94137C;
+  --hero-border: #00E5FF;
+  --btn-primary-bg: #0086B8;
+  --btn-primary-to: #00628F;
+  --btn-primary-text: #FFFFFF;
+  --btn-primary-shadow: #003552;
+  --btn-primary-border: #2CF2FF;
+  --btn-secondary-bg: #2B1B54;
+  --btn-secondary-border: #FF4FD8;
+  --btn-secondary-shadow: #8A1572;
+  --btn-secondary-text: #FFE6FA;
+  --accent-warm: #FF3370;
+  --accent-warm-to: #FF6B4A;
+  --accent-warm-soft: #3D142B;
+  --accent-warm-text: #FF99B8;
+  --accent-water: #2CF2FF;
+  --accent-water-soft: #10324D;
+  --accent-sun: #FFE600;
+  --accent-leaf: #39FF88;
+  --nav-bg: #120D2D;
+  --nav-active-bg: #0086B8;
+  --nav-active-text: #FFFFFF;
+  --nav-active-shadow: #003552;
+}
+
+[data-theme="witcher"] {
+  --bg-desktop: #09070B;
+  --bg-page: #120E16;
+  --surface-card: #1C1622;
+  --surface-soft: #261E2E;
+  --surface-tinted: #2E1924;
+  --ink-primary: #EFE6D5;
+  --ink-secondary: #BFB0A0;
+  --ink-border: #C49B4E;
+  --border-soft: #4F3D4B;
+  --shadow-hard: rgba(0, 0, 0, 0.65);
+  --hero-from: #2A0B18;
+  --hero-via: #4F1024;
+  --hero-to: #1D1229;
+  --hero-border: #C49B4E;
+  --btn-primary-bg: #9E1B32;
+  --btn-primary-to: #6F1022;
+  --btn-primary-text: #FAF2E6;
+  --btn-primary-shadow: #3B0712;
+  --btn-primary-border: #D9A959;
+  --btn-secondary-bg: #2A2130;
+  --btn-secondary-border: #B58F48;
+  --btn-secondary-shadow: #120C17;
+  --btn-secondary-text: #F0DFC0;
+  --accent-warm: #D62B45;
+  --accent-warm-to: #A1162E;
+  --accent-warm-soft: #3B121D;
+  --accent-warm-text: #FF9CAB;
+  --accent-water: #7AC4E3;
+  --accent-water-soft: #172B38;
+  --accent-sun: #D9A959;
+  --accent-leaf: #52B086;
+  --nav-bg: #16101B;
+  --nav-active-bg: #9E1B32;
+  --nav-active-text: #FAF2E6;
+  --nav-active-shadow: #3B0712;
+}
+
 html,
 body {
   background-color: var(--bg-desktop);
@@ -223,6 +337,134 @@ h3 {
   background-color: var(--surface-card);
   border-color: var(--btn-primary-bg);
   outline: none;
+}
+
+/* ---------------------------------------------------------------------------
+   Ειδικά στυλ για τα 3 νέα θέματα: Ρετρό 8-bit, Νέον Arcade, Νύχτα του Γητευτή
+   --------------------------------------------------------------------------- */
+
+[data-theme="retro"] body {
+  font-family: "Ubuntu Mono", ui-monospace, monospace;
+  background-image: radial-gradient(rgba(15, 56, 15, 0.14) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+[data-theme="retro"] .font-display,
+[data-theme="retro"] h1,
+[data-theme="retro"] h2,
+[data-theme="retro"] h3 {
+  font-family: "Press Start 2P", "Ubuntu Mono", monospace;
+  letter-spacing: 0.01em;
+}
+
+[data-theme="retro"] h1 {
+  font-size: 1.1rem;
+  line-height: 1.45;
+}
+
+[data-theme="retro"] h2 {
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+[data-theme="retro"] .ghibli-card,
+[data-theme="retro"] .ghibli-card-strong,
+[data-theme="retro"] .ghibli-hero,
+[data-theme="retro"] .ghibli-soft-box,
+[data-theme="retro"] .ghibli-btn-primary,
+[data-theme="retro"] .ghibli-btn-secondary,
+[data-theme="retro"] .ghibli-btn-surface,
+[data-theme="retro"] .ghibli-input {
+  border-radius: 4px;
+}
+
+[data-theme="retro"] .ghibli-card,
+[data-theme="retro"] .ghibli-card-strong {
+  border: 2px solid #0F380F;
+  box-shadow: 4px 4px 0 #0F380F;
+}
+
+[data-theme="retro"] .ghibli-hero {
+  box-shadow: 4px 4px 0 #0F380F;
+}
+
+[data-theme="arcade"] body {
+  font-family: "Ubuntu Mono", ui-monospace, monospace;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.025) 0px,
+    rgba(255, 255, 255, 0.025) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+}
+
+[data-theme="arcade"] .font-display,
+[data-theme="arcade"] h1,
+[data-theme="arcade"] h2,
+[data-theme="arcade"] h3 {
+  font-family: "Press Start 2P", "Ubuntu Mono", monospace;
+  letter-spacing: 0.01em;
+}
+
+[data-theme="arcade"] h1 {
+  font-size: 1.1rem;
+  line-height: 1.45;
+}
+
+[data-theme="arcade"] h2 {
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+[data-theme="arcade"] .ghibli-card,
+[data-theme="arcade"] .ghibli-card-strong,
+[data-theme="arcade"] .ghibli-hero,
+[data-theme="arcade"] .ghibli-soft-box,
+[data-theme="arcade"] .ghibli-btn-primary,
+[data-theme="arcade"] .ghibli-btn-secondary,
+[data-theme="arcade"] .ghibli-btn-surface,
+[data-theme="arcade"] .ghibli-input {
+  border-radius: 6px;
+}
+
+[data-theme="arcade"] .ghibli-card,
+[data-theme="arcade"] .ghibli-card-strong {
+  border: 2px solid rgba(0, 229, 255, 0.55);
+  box-shadow: 0 4px 0 rgba(0, 229, 255, 0.25), 0 0 18px -6px rgba(255, 79, 216, 0.35);
+}
+
+[data-theme="arcade"] .ghibli-hero {
+  box-shadow: 0 4px 0 rgba(0, 229, 255, 0.35), 0 0 24px -6px rgba(0, 229, 255, 0.45);
+}
+
+[data-theme="witcher"] body {
+  font-family: "Alegreya", Georgia, serif;
+  background-image: radial-gradient(circle at 50% 0%, rgba(158, 27, 50, 0.14), transparent 60%);
+}
+
+[data-theme="witcher"] .font-display,
+[data-theme="witcher"] h1,
+[data-theme="witcher"] h2,
+[data-theme="witcher"] h3 {
+  font-family: "EB Garamond", "Alegreya", Georgia, serif;
+  letter-spacing: 0.02em;
+}
+
+[data-theme="witcher"] .ghibli-card,
+[data-theme="witcher"] .ghibli-card-strong {
+  border: 1.5px solid rgba(196, 155, 78, 0.45);
+  border-radius: 0.9rem;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(217, 169, 89, 0.12);
+}
+
+[data-theme="witcher"] .ghibli-hero {
+  border-radius: 1rem;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.7), 0 12px 28px -8px rgba(158, 27, 50, 0.45);
+}
+
+[data-theme="witcher"] .ghibli-soft-box {
+  border-radius: 0.75rem;
 }
 
 @keyframes shake {
@@ -425,6 +667,20 @@ h3 {
   animation: luffyParticlePop 1.8s ease-out both;
 }
 
+@keyframes musicEq {
+  0%, 100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.animate-music-bar {
+  transform-origin: bottom;
+  animation: musicEq 0.7s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-shake,
   .animate-wrapped-next,
@@ -436,7 +692,8 @@ h3 {
   .animate-luffy-poop-drop,
   .animate-luffy-dust,
   .animate-luffy-sniff-wisp,
-  .animate-luffy-particle {
+  .animate-luffy-particle,
+  .animate-music-bar {
     animation: none;
   }
 }

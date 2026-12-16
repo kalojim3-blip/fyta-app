@@ -1,13 +1,32 @@
 export const MAX_PROFILES = 5;
 
-export type ProfileAvatarColor = "emerald" | "amber" | "sky";
+export type ProfileAvatarColor =
+  | "emerald"
+  | "amber"
+  | "sky"
+  | "retro"
+  | "arcade"
+  | "witcher";
+
+export type MusicalTheme = "retro" | "arcade" | "witcher";
+
+export function isMusicalTheme(theme: ProfileAvatarColor): theme is MusicalTheme {
+  return theme === "retro" || theme === "arcade" || theme === "witcher";
+}
 
 export const DEFAULT_PROFILE_THEME: ProfileAvatarColor = "emerald";
 
 export function resolveProfileTheme(raw: unknown): ProfileAvatarColor {
   if (typeof raw === "string") {
     const val = raw.trim().toLowerCase();
-    if (val === "amber" || val === "sky" || val === "emerald") {
+    if (
+      val === "amber" ||
+      val === "sky" ||
+      val === "emerald" ||
+      val === "retro" ||
+      val === "arcade" ||
+      val === "witcher"
+    ) {
       return val;
     }
   }
@@ -19,6 +38,9 @@ export const PROFILE_AVATAR_OPTIONS: ReadonlyArray<{
   label: string;
   subtitle: string;
   isDefault?: boolean;
+  hasMusic?: boolean;
+  musicLabel?: string;
+  isDark?: boolean;
   gradient: string;
   themeColor: string;
   previewBg: string;
@@ -67,6 +89,54 @@ export const PROFILE_AVATAR_OPTIONS: ReadonlyArray<{
     previewInk: "#1B3147",
     badgeBg: "bg-[#DCF1FC]",
     badgeText: "text-[#1B5B8C]",
+  },
+  {
+    value: "retro",
+    label: "Ρετρό 8-bit",
+    subtitle: "Παλιό 2D παιχνίδι (Pokémon / Tetris) με 8-bit μουσική",
+    hasMusic: true,
+    musicLabel: "8-bit Chiptune",
+    isDark: false,
+    gradient: "from-[#1C6B32] via-[#2B8A3E] to-[#3B9C42]",
+    themeColor: "#1C6B32",
+    previewBg: "#E8F4C8",
+    previewCard: "#F6FBE4",
+    previewButton: "#2B8A3E",
+    previewInk: "#0F380F",
+    badgeBg: "bg-[#C5E489]",
+    badgeText: "text-[#0F380F]",
+  },
+  {
+    value: "arcade",
+    label: "Νέον Arcade",
+    subtitle: "Σκούρο 2D arcade 80s/90s με ρετρό μουσική",
+    hasMusic: true,
+    musicLabel: "Ρετρό Arcade",
+    isDark: true,
+    gradient: "from-[#240A5C] via-[#4F148A] to-[#94137C]",
+    themeColor: "#240A5C",
+    previewBg: "#0F0B24",
+    previewCard: "#181238",
+    previewButton: "#0086B8",
+    previewInk: "#F2F7FF",
+    badgeBg: "bg-[#221A4B]",
+    badgeText: "text-[#66F3FF]",
+  },
+  {
+    value: "witcher",
+    label: "Νύχτα του Γητευτή",
+    subtitle: "Σκοτεινή gothic νύχτα (Witcher 3) με απόκοσμη μουσική",
+    hasMusic: true,
+    musicLabel: "Gothic Νύχτα",
+    isDark: true,
+    gradient: "from-[#2A0B18] via-[#4F1024] to-[#1D1229]",
+    themeColor: "#2A0B18",
+    previewBg: "#120E16",
+    previewCard: "#1C1622",
+    previewButton: "#9E1B32",
+    previewInk: "#EFE6D5",
+    badgeBg: "bg-[#2E1924]",
+    badgeText: "text-[#F0DFC0]",
   },
 ];
 

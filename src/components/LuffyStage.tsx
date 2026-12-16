@@ -826,7 +826,7 @@ export function LuffyStage() {
           }}
           className="pointer-events-none absolute left-0 top-0"
         >
-          <div className="animate-luffy-sniff-wisp rounded-full border border-[var(--ink-border)]/30 bg-white/85 px-1.5 py-0.5 text-[10px] font-extrabold text-[var(--ink-primary)] shadow-2xs">
+          <div className="animate-luffy-sniff-wisp rounded-full border border-[var(--ink-border)]/30 bg-[var(--surface-card)]/90 px-1.5 py-0.5 text-[10px] font-extrabold text-[var(--ink-primary)] shadow-2xs">
             σνιφ!
           </div>
         </div>

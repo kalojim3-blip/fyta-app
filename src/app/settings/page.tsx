@@ -11,6 +11,7 @@ import {
   KeyRound,
   Lock,
   Mail,
+  Music,
   Palette,
   Plus,
   Send,
@@ -31,8 +32,10 @@ import {
   LuffyActionType,
 } from "@/lib/luffy";
 import { playLuffySound } from "@/lib/luffy-sound";
+import { playThemeSelectCue, THEME_TRACK_META } from "@/lib/theme-music";
 import {
   DEFAULT_PROFILE_THEME,
+  isMusicalTheme,
   MAX_PROFILES,
   PROFILE_AVATAR_OPTIONS,
   ProfileAvatarColor,
@@ -84,6 +87,8 @@ export default function SettingsPage() {
     auth,
     theme,
     setTheme,
+    musicMuted,
+    toggleMusicMuted,
     luffyMuted,
     toggleLuffyMuted,
     luffyVisible,
@@ -209,6 +214,9 @@ export default function SettingsPage() {
     setProfileErr(null);
     setProfileColor(nextTheme);
     setTheme(nextTheme);
+    if (!musicMuted) {
+      playThemeSelectCue(nextTheme);
+    }
     setSavingTheme(true);
 
     try {
@@ -660,8 +668,13 @@ export default function SettingsPage() {
                               Προεπιλογή
                             </span>
                           )}
+                          {opt.hasMusic && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full border border-[var(--border-soft)] bg-[var(--surface-card)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--ink-primary)]">
+                              ♪ Μουσική
+                            </span>
+                          )}
                           {selected && (
-                            <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--btn-primary-bg)] px-2 py-0.5 text-[10px] font-extrabold text-white">
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--btn-primary-bg)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--btn-primary-text)]">
                               <Check className="h-3 w-3" />
                               Ενεργό
                             </span>
@@ -675,6 +688,42 @@ export default function SettingsPage() {
                   );
                 })}
               </div>
+
+              {isMusicalTheme(profileColor) && (
+                <div className="ghibli-soft-box mt-3 space-y-2 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Music className="h-4 w-4 shrink-0 text-[var(--btn-primary-bg)]" />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-extrabold text-[var(--ink-primary)]">
+                          Μουσική θέματος: {THEME_TRACK_META[profileColor].title}
+                        </p>
+                        <p className="truncate text-[11px] font-medium text-[var(--ink-secondary)]">
+                          {THEME_TRACK_META[profileColor].subtitle}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => playThemeSelectCue(profileColor)}
+                      className="ghibli-btn-surface min-h-[34px] rounded-xl px-3 text-[11px] font-bold"
+                    >
+                      Δοκιμή ήχου
+                    </button>
+                    <button
+                      type="button"
+                      onClick={toggleMusicMuted}
+                      className={`min-h-[34px] flex-1 rounded-xl px-3 text-[11px] font-extrabold ${
+                        musicMuted ? "ghibli-btn-secondary" : "ghibli-btn-primary"
+                      }`}
+                    >
+                      {musicMuted ? "Σίγαση" : "Ενεργή"}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {profileErr && (
@@ -980,7 +1029,7 @@ export default function SettingsPage() {
                 <span className="block text-xs font-bold text-[var(--ink-secondary)]">
                   Θέμα προφίλ:
                 </span>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5">
                   {PROFILE_AVATAR_OPTIONS.map((opt) => {
                     const selected = newColor === opt.value;
                     return (

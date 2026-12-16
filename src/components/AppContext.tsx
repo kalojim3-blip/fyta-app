@@ -6,6 +6,7 @@ import {
   LUFFY_VISIBLE_KEY,
   LuffyScreen,
 } from "@/lib/luffy";
+import { THEME_MUSIC_MUTED_KEY } from "@/lib/theme-music";
 import {
   DEFAULT_PROFILE_THEME,
   MAX_PROFILES,
@@ -27,12 +28,19 @@ interface AuthStatus {
   currentProfile: PublicProfile | null;
 }
 
+export type MusicPlaybackState = "idle" | "playing" | "waiting_tap";
+
 interface AppContextValue {
   auth: AuthStatus;
   dueCount: number;
   setDueCount: React.Dispatch<React.SetStateAction<number>>;
   theme: ProfileAvatarColor;
   setTheme: (next: ProfileAvatarColor) => void;
+  musicMuted: boolean;
+  setMusicMuted: (muted: boolean) => void;
+  toggleMusicMuted: () => void;
+  musicPlaybackState: MusicPlaybackState;
+  setMusicPlaybackState: (state: MusicPlaybackState) => void;
   luffyMuted: boolean;
   setLuffyMuted: (muted: boolean) => void;
   toggleLuffyMuted: () => void;
@@ -61,6 +69,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   });
   const [dueCount, setDueCount] = useState(0);
   const [theme, setThemeState] = useState<ProfileAvatarColor>(DEFAULT_PROFILE_THEME);
+  const [musicMuted, setMusicMutedState] = useState(false);
+  const [musicPlaybackState, setMusicPlaybackState] =
+    useState<MusicPlaybackState>("idle");
   const [luffyMuted, setLuffyMutedState] = useState(false);
   const [luffyVisible, setLuffyVisibleState] = useState(true);
   const [luffyScreenOverride, setLuffyScreenOverride] =
@@ -68,6 +79,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const setTheme = useCallback((next: ProfileAvatarColor) => {
     setThemeState(resolveProfileTheme(next));
+  }, []);
+
+  const setMusicMuted = useCallback((muted: boolean) => {
+    setMusicMutedState(muted);
+    try {
+      localStorage.setItem(THEME_MUSIC_MUTED_KEY, muted ? "1" : "0");
+    } catch {
+      // Αγνοούμε σιωπηλά
+    }
+  }, []);
+
+  const toggleMusicMuted = useCallback(() => {
+    setMusicMutedState((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(THEME_MUSIC_MUTED_KEY, next ? "1" : "0");
+      } catch {
+        // Αγνοούμε σιωπηλά
+      }
+      return next;
+    });
   }, []);
 
   const setLuffyMuted = useCallback((muted: boolean) => {
@@ -121,6 +153,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const savedMuted = localStorage.getItem(LUFFY_MUTED_KEY);
       if (savedMuted === "1") {
         setLuffyMutedState(true);
+      }
+      const savedMusicMuted = localStorage.getItem(THEME_MUSIC_MUTED_KEY);
+      if (savedMusicMuted === "1") {
+        setMusicMutedState(true);
       }
       const savedVisible = localStorage.getItem(LUFFY_VISIBLE_KEY);
       if (savedVisible === "0") {
@@ -221,6 +257,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setDueCount,
         theme,
         setTheme,
+        musicMuted,
+        setMusicMuted,
+        toggleMusicMuted,
+        musicPlaybackState,
+        setMusicPlaybackState,
         luffyMuted,
         setLuffyMuted,
         toggleLuffyMuted,

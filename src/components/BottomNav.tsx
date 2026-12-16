@@ -64,7 +64,7 @@ export function BottomNav() {
               <div className="relative">
                 <Icon className="h-5 w-5" strokeWidth={item.active ? 2.5 : 2.1} />
                 {item.badge !== null && (
-                  <span className="absolute -right-3 -top-2 flex h-5 min-w-[20px] items-center justify-center rounded-full border-2 border-white bg-[var(--accent-warm)] px-1 text-[10px] font-extrabold text-white shadow-xs">
+                  <span className="absolute -right-3 -top-2 flex h-5 min-w-[20px] items-center justify-center rounded-full border-2 border-[var(--nav-bg)] bg-[var(--accent-warm)] px-1 text-[10px] font-extrabold text-white shadow-xs">
                     {item.badge}
                   </span>
                 )}

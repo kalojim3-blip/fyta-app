@@ -1,9 +1,214 @@
 "use client";
 
 import React from "react";
-import { ProfileAvatarColor } from "@/lib/types";
+import { isMusicalTheme, ProfileAvatarColor } from "@/lib/types";
 
 export function GhibliHeaderBackdrop({ theme }: { theme: ProfileAvatarColor }) {
+  if (theme === "retro") {
+    return (
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
+      >
+        <svg
+          viewBox="0 0 420 180"
+          className="h-full w-full"
+          preserveAspectRatio="xMidYMid slice"
+          shapeRendering="crispEdges"
+        >
+          {/* Pixel ήλιος */}
+          <g fill="#F6D85B">
+            <rect x="356" y="18" width="24" height="24" />
+            <rect x="350" y="24" width="36" height="12" />
+            <rect x="362" y="12" width="12" height="36" />
+          </g>
+          <rect x="360" y="22" width="8" height="8" fill="#FFF7C2" />
+
+          {/* Pixel σύννεφα */}
+          <g fill="#E8F4C8" opacity="0.88">
+            <rect x="218" y="34" width="44" height="12" />
+            <rect x="226" y="26" width="28" height="12" />
+            <rect x="234" y="20" width="14" height="8" />
+
+            <rect x="282" y="54" width="36" height="10" />
+            <rect x="290" y="48" width="20" height="8" />
+          </g>
+
+          {/* Pixel Tetris blocks στο φόντο */}
+          <g opacity="0.5">
+            <rect x="252" y="88" width="12" height="12" fill="#F6D85B" />
+            <rect x="264" y="88" width="12" height="12" fill="#F6D85B" />
+            <rect x="264" y="76" width="12" height="12" fill="#F6D85B" />
+            <rect x="276" y="88" width="12" height="12" fill="#F6D85B" />
+
+            <rect x="306" y="96" width="12" height="12" fill="#6EC1E4" />
+            <rect x="318" y="96" width="12" height="12" fill="#6EC1E4" />
+            <rect x="318" y="108" width="12" height="12" fill="#6EC1E4" />
+            <rect x="330" y="108" width="12" height="12" fill="#6EC1E4" />
+          </g>
+
+          {/* Pixel πράσινοι λόφοι */}
+          <g fill="#8BAC0F">
+            <rect x="220" y="156" width="200" height="24" />
+            <rect x="256" y="144" width="164" height="12" />
+            <rect x="296" y="132" width="124" height="12" />
+          </g>
+          <g fill="#9BBC0F">
+            <rect x="264" y="152" width="156" height="8" />
+          </g>
+
+          {/* Pixel γλαστράκι με βλαστάρι & pixel σταγόνα */}
+          <g>
+            {/* Γλάστρα */}
+            <rect x="352" y="136" width="32" height="24" fill="#D95E38" />
+            <rect x="348" y="130" width="40" height="8" fill="#EB7B54" />
+            <rect x="348" y="130" width="40" height="2" fill="#0F380F" />
+            {/* Φυτό */}
+            <rect x="366" y="110" width="4" height="20" fill="#0F380F" />
+            <rect x="354" y="108" width="12" height="10" fill="#C5E489" />
+            <rect x="370" y="104" width="14" height="10" fill="#9BBC0F" />
+            <rect x="362" y="96" width="12" height="10" fill="#C5E489" />
+            {/* Pixel σταγόνα */}
+            <rect x="334" y="114" width="8" height="12" fill="#7AD7FF" />
+            <rect x="336" y="108" width="4" height="6" fill="#7AD7FF" />
+          </g>
+        </svg>
+      </div>
+    );
+  }
+
+  if (theme === "arcade") {
+    return (
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
+      >
+        <svg
+          viewBox="0 0 420 180"
+          className="h-full w-full"
+          preserveAspectRatio="xMidYMid slice"
+          shapeRendering="crispEdges"
+        >
+          {/* Pixel αστέρια */}
+          <g fill="#FFFFFF" opacity="0.85">
+            <rect x="218" y="22" width="4" height="4" />
+            <rect x="258" y="40" width="4" height="4" fill="#00E5FF" />
+            <rect x="292" y="18" width="4" height="4" />
+            <rect x="392" y="28" width="4" height="4" fill="#FF4FD8" />
+            <rect x="238" y="72" width="4" height="4" fill="#FFE600" />
+            <rect x="308" y="62" width="4" height="4" fill="#00E5FF" />
+          </g>
+
+          {/* Ριγέ neon arcade ήλιος / φεγγάρι */}
+          <g transform="translate(326, 22)">
+            <rect x="12" y="0" width="36" height="8" fill="#FFE600" />
+            <rect x="4" y="8" width="52" height="8" fill="#FFAE00" />
+            <rect x="0" y="18" width="60" height="8" fill="#FF5E62" />
+            <rect x="0" y="28" width="60" height="8" fill="#FF3370" />
+            <rect x="4" y="38" width="52" height="6" fill="#D91EFF" />
+            <rect x="12" y="46" width="36" height="4" fill="#A01EFF" />
+          </g>
+
+          {/* Ρετρό neon perspective grid στο κάτω μέρος */}
+          <g stroke="#00E5FF" strokeOpacity="0.45" strokeWidth="1.5">
+            <line x1="180" y1="126" x2="420" y2="126" />
+            <line x1="160" y1="142" x2="420" y2="142" />
+            <line x1="140" y1="162" x2="420" y2="162" />
+            <line x1="230" y1="126" x2="175" y2="180" />
+            <line x1="280" y1="126" x2="255" y2="180" />
+            <line x1="330" y1="126" x2="345" y2="180" />
+            <line x1="380" y1="126" x2="420" y2="180" />
+          </g>
+
+          {/* Pixel neon φυτό */}
+          <g>
+            <rect x="352" y="142" width="28" height="22" fill="#FF4FD8" />
+            <rect x="348" y="136" width="36" height="6" fill="#FF85E4" />
+            <rect x="364" y="114" width="4" height="22" fill="#39FF88" />
+            <rect x="352" y="112" width="12" height="10" fill="#39FF88" />
+            <rect x="368" y="106" width="14" height="10" fill="#00E5FF" />
+            <rect x="360" y="98" width="12" height="10" fill="#39FF88" />
+          </g>
+
+          {/* Neon σπίθες */}
+          <g fill="#2CF2FF" opacity="0.9">
+            <rect x="274" y="98" width="6" height="6" />
+            <rect x="270" y="100" width="14" height="2" />
+            <rect x="276" y="94" width="2" height="14" />
+          </g>
+        </svg>
+      </div>
+    );
+  }
+
+  if (theme === "witcher") {
+    return (
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
+      >
+        <svg
+          viewBox="0 0 420 180"
+          className="h-full w-full"
+          preserveAspectRatio="xMidYMid slice"
+        >
+          {/* Κατακόκκινο Blood Moon (Blood and Wine) */}
+          <circle cx="348" cy="48" r="44" fill="#9E1B32" fillOpacity="0.28" />
+          <circle
+            cx="348"
+            cy="48"
+            r="28"
+            fill="#C8233C"
+            fillOpacity="0.88"
+            stroke="#E5B968"
+            strokeOpacity="0.55"
+            strokeWidth="1.5"
+          />
+          <circle cx="340" cy="40" r="8" fill="#8C1327" fillOpacity="0.45" />
+          <circle cx="358" cy="56" r="5" fill="#8C1327" fillOpacity="0.4" />
+
+          {/* Σκοτεινή ομίχλη */}
+          <ellipse cx="320" cy="146" rx="120" ry="28" fill="#1F122B" fillOpacity="0.55" />
+
+          {/* Σιλουέτα gothic πύργου / κάστρου βρυκολάκων */}
+          <g fill="#120B18" opacity="0.92">
+            <rect x="292" y="104" width="22" height="76" />
+            <polygon points="289,104 303,72 317,104" />
+            <rect x="314" y="122" width="44" height="58" />
+            <rect x="356" y="92" width="24" height="88" />
+            <polygon points="353,92 368,54 383,92" />
+            <rect x="380" y="118" width="40" height="62" />
+            {/* Φωτισμένα gothic παράθυρα */}
+            <rect x="300" y="114" width="5" height="10" rx="2.5" fill="#E8A648" fillOpacity="0.85" />
+            <rect x="365" y="106" width="6" height="12" rx="3" fill="#E8A648" fillOpacity="0.85" />
+            <rect x="332" y="138" width="6" height="12" rx="3" fill="#D62B45" fillOpacity="0.75" />
+          </g>
+
+          {/* Στριφτά γυμνά κλαδιά & κισσός */}
+          <g stroke="#0A060D" strokeWidth="2.4" fill="none" strokeLinecap="round">
+            <path d="M214,180 Q232,144 224,116 Q240,104 252,96" />
+            <path d="M226,134 Q246,126 260,114" />
+            <path d="M398,180 Q392,150 412,134" />
+          </g>
+
+          {/* Νυχτερίδες */}
+          <g fill="#0A060D" opacity="0.85">
+            <path d="M266,34 Q272,26 278,34 Q284,26 290,34 Q282,36 278,40 Q274,36 266,34 Z" />
+            <path d="M294,54 Q298,48 302,54 Q306,48 310,54 Q304,55 302,58 Q300,55 294,54 Z" />
+            <path d="M388,42 Q392,37 396,42 Q400,37 404,42 Q398,43 396,46 Q394,43 388,42 Z" />
+          </g>
+
+          {/* Αλχημικές χρυσές σπίθες */}
+          <g fill="#E5B968" opacity="0.85">
+            <path d="M248,68 L250,74 L256,76 L250,78 L248,84 L246,78 L240,76 L246,74 Z" />
+            <circle cx="274" cy="94" r="2" />
+            <circle cx="322" cy="30" r="1.8" />
+          </g>
+        </svg>
+      </div>
+    );
+  }
+
   if (theme === "amber") {
     return (
       <div
@@ -398,19 +603,54 @@ export function ThemePreviewSwatch({ themeKey }: { themeKey: ProfileAvatarColor 
             btn: "#2D8ED0",
             accent: "#F0674D",
           }
-        : {
-            bg: "#FFF8E7",
-            header: "#3FA367",
-            headerBorder: "#1C5A37",
-            card: "#FFFDF6",
-            cardBorder: "#2B4A31",
-            btn: "#349B5F",
-            accent: "#E86A42",
-          };
+        : themeKey === "retro"
+          ? {
+              bg: "#E8F4C8",
+              header: "#2B8A3E",
+              headerBorder: "#0F380F",
+              card: "#F6FBE4",
+              cardBorder: "#0F380F",
+              btn: "#2B8A3E",
+              accent: "#F6D85B",
+            }
+          : themeKey === "arcade"
+            ? {
+                bg: "#0F0B24",
+                header: "#4F148A",
+                headerBorder: "#00E5FF",
+                card: "#181238",
+                cardBorder: "#00E5FF",
+                btn: "#0086B8",
+                accent: "#FF4FD8",
+              }
+            : themeKey === "witcher"
+              ? {
+                  bg: "#120E16",
+                  header: "#4F1024",
+                  headerBorder: "#C49B4E",
+                  card: "#1C1622",
+                  cardBorder: "#C49B4E",
+                  btn: "#9E1B32",
+                  accent: "#D9A959",
+                }
+              : {
+                  bg: "#FFF8E7",
+                  header: "#3FA367",
+                  headerBorder: "#1C5A37",
+                  card: "#FFFDF6",
+                  cardBorder: "#2B4A31",
+                  btn: "#349B5F",
+                  accent: "#E86A42",
+                };
+
+  const isPixel = themeKey === "retro" || themeKey === "arcade";
+  const hasMusic = isMusicalTheme(themeKey);
 
   return (
     <div
-      className="relative h-14 w-12 shrink-0 overflow-hidden rounded-xl border-2 p-1 shadow-xs"
+      className={`relative h-14 w-12 shrink-0 overflow-hidden border-2 p-1 shadow-xs ${
+        isPixel ? "rounded-sm" : "rounded-xl"
+      }`}
       style={{
         backgroundColor: palette.bg,
         borderColor: palette.cardBorder,
@@ -418,17 +658,17 @@ export function ThemePreviewSwatch({ themeKey }: { themeKey: ProfileAvatarColor 
       aria-hidden="true"
     >
       <div
-        className="h-4 w-full rounded-md border"
+        className={`h-4 w-full border ${isPixel ? "rounded-none" : "rounded-md"}`}
         style={{
           backgroundColor: palette.header,
           borderColor: palette.headerBorder,
         }}
       />
       <div
-        className="mt-1 rounded-md border p-1"
+        className={`mt-1 border p-1 ${isPixel ? "rounded-none" : "rounded-md"}`}
         style={{
           backgroundColor: palette.card,
-          borderColor: `${palette.cardBorder}55`,
+          borderColor: `${palette.cardBorder}66`,
         }}
       >
         <div className="flex items-center justify-between gap-0.5">
@@ -442,10 +682,21 @@ export function ThemePreviewSwatch({ themeKey }: { themeKey: ProfileAvatarColor 
           />
         </div>
         <div
-          className="mt-1 h-2 w-full rounded-sm"
+          className={`mt-1 h-2 w-full ${isPixel ? "rounded-none" : "rounded-sm"}`}
           style={{ backgroundColor: palette.btn }}
         />
       </div>
+      {hasMusic && (
+        <span
+          className="absolute right-0.5 bottom-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full text-[8px] font-extrabold shadow-2xs"
+          style={{
+            backgroundColor: palette.accent,
+            color: themeKey === "retro" || themeKey === "witcher" ? "#0F120E" : "#FFFFFF",
+          }}
+        >
+          ♪
+        </span>
+      )}
     </div>
   );
 }

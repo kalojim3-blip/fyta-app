@@ -1,4 +1,5 @@
 import type { LuffyActionType } from "./luffy";
+import { duckThemeMusic } from "./theme-music";
 
 let sharedAudioCtx: AudioContext | null = null;
 
@@ -389,6 +390,7 @@ export function playLuffySound(
     const ctx = getAudioContext();
     if (!ctx) return false;
 
+    duckThemeMusic(2600);
     const now = ctx.currentTime + 0.01;
     const master = ctx.createGain();
     master.gain.setValueAtTime(0.32, now);
