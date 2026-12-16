@@ -1,10 +1,13 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { ArrowLeft, ChevronRight, Delete, Lock, User } from "lucide-react";
+import { ArrowLeft, Delete, Lock, UserPlus } from "lucide-react";
 import { useAppContext, useLuffyScreen } from "@/components/AppContext";
 import { CartoonPlantIcon, GhibliHeaderBackdrop } from "@/components/GhibliScene";
+import { NewUserWizard } from "@/components/NewUserWizard";
+import { ProfileAvatar } from "@/components/ProfileAvatar";
 import {
+  MAX_PROFILES,
   PROFILE_AVATAR_OPTIONS,
   ProfileAvatarColor,
   ProfileLoginOption,
@@ -35,10 +38,11 @@ function getInitials(name: string): string {
 }
 
 export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
-  const { theme, setTheme } = useAppContext();
+  const { auth, theme, setTheme } = useAppContext();
   const [step, setStep] = useState<"enter" | "confirm">("enter");
   const [setupName, setSetupName] = useState("Κύριο Προφίλ");
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(null);
+  const [registerMode, setRegisterMode] = useState(false);
   const [firstPin, setFirstPin] = useState("");
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -47,27 +51,21 @@ export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
 
   useEffect(() => {
     if (mode === "login") {
-      if (profiles.length === 1) {
-        setSelectedProfileId(profiles[0].id);
-        setTheme(profiles[0].avatar_color);
-      } else if (profiles.length > 1) {
-        setSelectedProfileId((prev) =>
-          prev && profiles.some((p) => p.id === prev) ? prev : null
-        );
-      } else {
-        setSelectedProfileId(null);
-      }
+      setSelectedProfileId((prev) =>
+        prev && profiles.some((p) => p.id === prev) ? prev : null
+      );
     }
-  }, [mode, profiles, setTheme]);
+  }, [mode, profiles]);
 
   const selectedProfile =
-    profiles.find((p) => p.id === selectedProfileId) ??
-    (profiles.length === 1 ? profiles[0] : null);
+    profiles.find((p) => p.id === selectedProfileId) ?? null;
 
   const showProfileChooser =
-    mode === "login" && profiles.length > 1 && !selectedProfileId;
+    mode === "login" && profiles.length >= 1 && !selectedProfileId && !registerMode;
 
-  useLuffyScreen(showProfileChooser ? "login_profiles" : "login_pin");
+  useLuffyScreen(
+    registerMode ? "register_wizard" : showProfileChooser ? "login_profiles" : "login_pin"
+  );
 
   const triggerError = (message: string) => {
     setError(message);
@@ -158,6 +156,22 @@ export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
     setPin(pin.slice(0, -1));
   };
 
+  if (mode === "login" && registerMode) {
+    return (
+      <NewUserWizard
+        existingProfiles={profiles}
+        onCancel={() => setRegisterMode(false)}
+        onSuccess={async () => {
+          setRegisterMode(false);
+          await onSuccess();
+        }}
+      />
+    );
+  }
+
+  const maxProfiles = auth.maxProfiles || MAX_PROFILES;
+  const canSelfRegister = auth.schemaReady && profiles.length < maxProfiles;
+
   if (showProfileChooser) {
     return (
       <div className="flex min-h-dvh flex-col justify-between px-5 py-8">
@@ -166,18 +180,18 @@ export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
             <GhibliHeaderBackdrop theme={theme} />
             <div className="relative z-10 flex flex-col items-center">
               <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-white/60 bg-white/25 backdrop-blur-sm">
-                <User className="h-7 w-7 text-white" />
+                <CartoonPlantIcon className="h-9 w-9" />
               </div>
               <h1 className="font-display text-2xl font-extrabold tracking-tight text-white">
                 Τα Φυτά μου
               </h1>
               <p className="mt-1 max-w-[280px] text-xs font-medium text-white/95">
-                Επιλέξτε το προφίλ σας για είσοδο
+                Επιλέξτε το προφίλ σας ή δημιουργήστε νέο
               </p>
             </div>
           </div>
 
-          <div className="mt-6 space-y-3">
+          <div className="mt-6 grid grid-cols-2 gap-3.5">
             {profiles.map((profile) => {
               const themeOpt = getThemeOption(profile.avatar_color);
               return (
@@ -190,32 +204,54 @@ export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
                     setPin("");
                     setError(null);
                   }}
-                  className="ghibli-btn-surface flex min-h-[72px] w-full items-center justify-between gap-3.5 rounded-3xl px-4 py-3 text-left"
+                  className="ghibli-btn-surface flex flex-col items-center rounded-3xl px-3 py-4 text-center"
                 >
-                  <div className="flex min-w-0 items-center gap-3.5">
-                    <div
-                      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-black/25 bg-gradient-to-br ${themeOpt.gradient} text-base font-extrabold text-white shadow-xs`}
-                    >
-                      {getInitials(profile.name)}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="font-display truncate text-base font-bold text-[var(--ink-primary)]">
-                        {profile.name}
-                      </p>
-                      <p className="text-xs font-medium text-[var(--ink-secondary)]">
-                        {profile.is_owner ? "Κύριο προφίλ" : "Προφίλ χρήστη"} · {themeOpt.label}
-                      </p>
-                    </div>
-                  </div>
-                  <ChevronRight className="h-5 w-5 shrink-0 text-[var(--ink-secondary)]" />
+                  <ProfileAvatar
+                    icon={profile.avatar_icon}
+                    themeColor={profile.avatar_color}
+                    size="lg"
+                  />
+                  <p className="font-display mt-2.5 w-full truncate text-center text-base font-extrabold text-[var(--ink-primary)]">
+                    {profile.name}
+                  </p>
+                  <p className="mt-0.5 w-full truncate text-center text-[11px] font-semibold text-[var(--ink-secondary)]">
+                    {themeOpt.label}
+                  </p>
                 </button>
               );
             })}
+
+            {canSelfRegister && (
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setRegisterMode(true);
+                }}
+                className="flex flex-col items-center justify-center rounded-3xl border-2 border-dashed border-[var(--btn-primary-border)]/55 bg-[var(--surface-tinted)]/75 px-3 py-4 text-center transition hover:bg-[var(--surface-tinted)] active:translate-y-0.5"
+              >
+                <span className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-[var(--btn-primary-border)]/45 bg-[var(--surface-card)] text-[var(--btn-primary-bg)] shadow-[0_3px_0_var(--shadow-hard)]">
+                  <UserPlus className="h-8 w-8" />
+                </span>
+                <p className="font-display mt-2.5 w-full truncate text-center text-base font-extrabold text-[var(--ink-primary)]">
+                  Νέος χρήστης
+                </p>
+                <p className="mt-0.5 text-[11px] font-semibold text-[var(--ink-secondary)]">
+                  Ελεύθερη εγγραφή
+                </p>
+              </button>
+            )}
           </div>
+
+          {!canSelfRegister && profiles.length >= maxProfiles && (
+            <p className="mt-4 text-center text-xs font-bold text-[var(--ink-secondary)]">
+              Έχουν συμπληρωθεί και τα {maxProfiles} προφίλ.
+            </p>
+          )}
         </div>
 
         <p className="mt-6 text-center text-xs font-medium text-[var(--ink-secondary)]">
-          Κάθε προφίλ έχει τα δικά του φυτά, PIN, θέμα και ειδοποιήσεις.
+          Κάθε προφίλ έχει τα δικά του φυτά, avatar, PIN, θέμα και ειδοποιήσεις.
         </p>
       </div>
     );
@@ -244,7 +280,7 @@ export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
   return (
     <div className="flex min-h-dvh flex-col justify-between px-5 py-7">
       <div>
-        {mode === "login" && profiles.length > 1 && (
+        {mode === "login" && profiles.length >= 1 && (
           <button
             type="button"
             onClick={() => {
@@ -264,17 +300,17 @@ export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
             <div className="ghibli-card-strong mb-4 flex h-18 w-18 items-center justify-center bg-[var(--surface-tinted)]">
               <CartoonPlantIcon className="h-12 w-12" />
             </div>
+          ) : selectedProfile ? (
+            <div className="mb-4">
+              <ProfileAvatar
+                icon={selectedProfile.avatar_icon}
+                themeColor={selectedProfile.avatar_color}
+                size="xl"
+              />
+            </div>
           ) : (
-            <div
-              className={`mb-4 flex h-18 w-18 items-center justify-center rounded-3xl border-2 border-[var(--ink-border)] bg-gradient-to-br ${badgeGradient} text-white shadow-[0_4px_0_var(--shadow-hard)]`}
-            >
-              {selectedProfile ? (
-                <span className="font-display text-xl font-extrabold">
-                  {getInitials(selectedProfile.name)}
-                </span>
-              ) : (
-                <Lock className="h-7 w-7" />
-              )}
+            <div className="mb-4 flex h-18 w-18 items-center justify-center rounded-3xl border-2 border-[var(--ink-border)] bg-[var(--surface-tinted)] text-[var(--btn-primary-bg)] shadow-[0_4px_0_var(--shadow-hard)]">
+              <Lock className="h-7 w-7" />
             </div>
           )}
 

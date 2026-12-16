@@ -8,8 +8,10 @@ import {
 import { deletePlantPhoto } from "@/lib/plants-server";
 import {
   normalizeAvatarColor,
+  normalizeAvatarIcon,
   resolveAuthenticatedProfile,
   toPublicProfile,
+  updateProfileSafely,
 } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
 
@@ -55,6 +57,7 @@ export async function PATCH(req: Request, context: RouteContext) {
       name?: string;
       email?: string;
       avatar_color?: string;
+      avatar_icon?: string;
       newPin?: string;
     };
 
@@ -98,6 +101,10 @@ export async function PATCH(req: Request, context: RouteContext) {
       updates.avatar_color = normalizeAvatarColor(body.avatar_color);
     }
 
+    if (typeof body.avatar_icon === "string") {
+      updates.avatar_icon = normalizeAvatarIcon(body.avatar_icon);
+    }
+
     if (typeof body.newPin === "string" && body.newPin.trim().length > 0) {
       if (!auth.profile.is_owner) {
         return NextResponse.json(
@@ -115,12 +122,11 @@ export async function PATCH(req: Request, context: RouteContext) {
       updates.pin_hash = hashPin(newPin);
     }
 
-    const { data: updated, error: updateError } = await supabase
-      .from("profiles")
-      .update(updates)
-      .eq("id", target.id)
-      .select("*")
-      .single();
+    const { data: updated, error: updateError } = await updateProfileSafely(
+      supabase,
+      target.id,
+      updates
+    );
 
     if (updateError || !updated) {
       return NextResponse.json(
@@ -139,7 +145,7 @@ export async function PATCH(req: Request, context: RouteContext) {
         .eq("id", 1);
     }
 
-    return NextResponse.json({ profile: toPublicProfile(updated as never) });
+    return NextResponse.json({ profile: toPublicProfile(updated) });
   } catch {
     return NextResponse.json(
       { error: "Προέκυψε σφάλμα κατά την ενημέρωση του προφίλ." },

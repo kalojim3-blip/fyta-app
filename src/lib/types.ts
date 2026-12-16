@@ -140,12 +140,64 @@ export const PROFILE_AVATAR_OPTIONS: ReadonlyArray<{
   },
 ];
 
+export type ProfileAvatarIcon =
+  | "sprout"
+  | "sunflower"
+  | "cactus"
+  | "cat"
+  | "puppy"
+  | "fox"
+  | "owl"
+  | "frog"
+  | "bee";
+
+export const DEFAULT_PROFILE_AVATAR: ProfileAvatarIcon = "sprout";
+
+export function resolveProfileAvatar(raw: unknown): ProfileAvatarIcon {
+  if (typeof raw === "string") {
+    const val = raw.trim().toLowerCase();
+    if (
+      val === "sprout" ||
+      val === "sunflower" ||
+      val === "cactus" ||
+      val === "cat" ||
+      val === "puppy" ||
+      val === "fox" ||
+      val === "owl" ||
+      val === "frog" ||
+      val === "bee"
+    ) {
+      return val;
+    }
+  }
+  return DEFAULT_PROFILE_AVATAR;
+}
+
+export const PROFILE_AVATAR_ICON_OPTIONS: ReadonlyArray<{
+  value: ProfileAvatarIcon;
+  label: string;
+  bg: string;
+  ring: string;
+  isDefault?: boolean;
+}> = [
+  { value: "sprout", label: "Βλαστάρι", bg: "#DFF5E1", ring: "#2D8A56", isDefault: true },
+  { value: "sunflower", label: "Ηλιοτρόπιο", bg: "#FFF1C2", ring: "#D99116" },
+  { value: "cactus", label: "Κάκτος", bg: "#E8F5D6", ring: "#4D8B46" },
+  { value: "cat", label: "Γατούλα", bg: "#FFE5D1", ring: "#D46A3E" },
+  { value: "puppy", label: "Σκυλάκι", bg: "#FCE9C8", ring: "#B8742A" },
+  { value: "fox", label: "Αλεπού", bg: "#FFE0CC", ring: "#C85628" },
+  { value: "owl", label: "Κουκουβάγια", bg: "#E6E6FA", ring: "#64549E" },
+  { value: "frog", label: "Βατραχάκι", bg: "#DDF5DC", ring: "#2F8C52" },
+  { value: "bee", label: "Μελισσούλα", bg: "#FFF4BF", ring: "#C98C12" },
+];
+
 export interface ProfileRow {
   id: string;
   name: string;
   pin_hash: string;
   email: string | null;
   avatar_color: ProfileAvatarColor;
+  avatar_icon: ProfileAvatarIcon;
   is_owner: boolean;
   push_subscriptions: unknown;
   last_reminder_sent_date: string | null;
@@ -157,6 +209,7 @@ export interface ProfileLoginOption {
   id: string;
   name: string;
   avatar_color: ProfileAvatarColor;
+  avatar_icon: ProfileAvatarIcon;
   is_owner: boolean;
 }
 
@@ -165,6 +218,7 @@ export interface PublicProfile {
   name: string;
   email: string;
   avatar_color: ProfileAvatarColor;
+  avatar_icon: ProfileAvatarIcon;
   is_owner: boolean;
   created_at?: string;
 }

@@ -19,6 +19,7 @@ create table if not exists public.profiles (
   pin_hash text not null,
   email text,
   avatar_color text not null default 'emerald',
+  avatar_icon text not null default 'sprout',
   is_owner boolean not null default false,
   push_subscriptions jsonb not null default '[]'::jsonb,
   last_reminder_sent_date date,
@@ -77,6 +78,7 @@ alter table public.plants add column if not exists care_profile jsonb;
 alter table public.plants add column if not exists profile_id uuid references public.profiles(id) on delete cascade;
 alter table public.app_settings add column if not exists last_reminder_sent_date date;
 alter table public.app_settings add column if not exists push_subscriptions jsonb not null default '[]'::jsonb;
+alter table public.profiles add column if not exists avatar_icon text not null default 'sprout';
 
 create index if not exists plants_profile_next_check_idx
   on public.plants (profile_id, next_check_date);

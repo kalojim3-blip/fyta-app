@@ -25,6 +25,7 @@ import {
 import { useAppContext } from "@/components/AppContext";
 import { GhibliHeaderBackdrop, ThemePreviewSwatch } from "@/components/GhibliScene";
 import { LuffyDisneyCanvas } from "@/components/LuffyDisneyCanvas";
+import { ProfileAvatar } from "@/components/ProfileAvatar";
 import { formatGreekDate } from "@/lib/dates";
 import {
   getLuffyReactionMeta,
@@ -34,12 +35,16 @@ import {
 import { playLuffySound } from "@/lib/luffy-sound";
 import { playThemeSelectCue, THEME_TRACK_META } from "@/lib/theme-music";
 import {
+  DEFAULT_PROFILE_AVATAR,
   DEFAULT_PROFILE_THEME,
   isMusicalTheme,
   MAX_PROFILES,
+  PROFILE_AVATAR_ICON_OPTIONS,
   PROFILE_AVATAR_OPTIONS,
   ProfileAvatarColor,
+  ProfileAvatarIcon,
   PublicProfile,
+  resolveProfileAvatar,
   resolveProfileTheme,
 } from "@/lib/types";
 
@@ -105,7 +110,10 @@ export default function SettingsPage() {
   const [profileEmail, setProfileEmail] = useState("");
   const [profileColor, setProfileColor] =
     useState<ProfileAvatarColor>(DEFAULT_PROFILE_THEME);
+  const [profileAvatar, setProfileAvatar] =
+    useState<ProfileAvatarIcon>(DEFAULT_PROFILE_AVATAR);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [savingAvatar, setSavingAvatar] = useState(false);
   const [savingTheme, setSavingTheme] = useState(false);
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
   const [profileErr, setProfileErr] = useState<string | null>(null);
@@ -116,6 +124,7 @@ export default function SettingsPage() {
   const [newEmail, setNewEmail] = useState("");
   const [newProfilePin, setNewProfilePin] = useState("");
   const [newColor, setNewColor] = useState<ProfileAvatarColor>(DEFAULT_PROFILE_THEME);
+  const [newAvatar, setNewAvatar] = useState<ProfileAvatarIcon>(DEFAULT_PROFILE_AVATAR);
   const [addingProfile, setAddingProfile] = useState(false);
   const [manageMsg, setManageMsg] = useState<string | null>(null);
   const [manageErr, setManageErr] = useState<string | null>(null);
@@ -162,6 +171,7 @@ export default function SettingsPage() {
         setProfileName(data.currentProfile.name);
         setProfileEmail(data.currentProfile.email || "");
         setProfileColor(resolved);
+        setProfileAvatar(resolveProfileAvatar(data.currentProfile.avatar_icon));
       }
     } catch {
       // Αγνοούμε σιωπηλά
@@ -247,6 +257,42 @@ export default function SettingsPage() {
     }
   };
 
+  const handleSelectAvatar = async (nextAvatar: ProfileAvatarIcon) => {
+    if (!activeProfile) return;
+    const opt = PROFILE_AVATAR_ICON_OPTIONS.find((a) => a.value === nextAvatar);
+    setProfileMsg(null);
+    setProfileErr(null);
+    setProfileAvatar(nextAvatar);
+    setSavingAvatar(true);
+
+    try {
+      const res = await fetch(`/api/profiles/${activeProfile.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatar_icon: nextAvatar }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        profile?: PublicProfile;
+        error?: string;
+      };
+      if (!res.ok || !data.profile) {
+        setProfileErr(data.error || "Δεν ήταν δυνατή η αποθήκευση του avatar.");
+        return;
+      }
+
+      setActiveProfile(data.profile);
+      setProfilesList((prev) =>
+        prev.map((item) => (item.id === data.profile!.id ? data.profile! : item))
+      );
+      setProfileMsg(`Το avatar «${opt?.label ?? nextAvatar}» αποθηκεύτηκε!`);
+      await refreshAuth();
+    } catch {
+      setProfileErr("Πρόβλημα σύνδεσης κατά την αποθήκευση του avatar.");
+    } finally {
+      setSavingAvatar(false);
+    }
+  };
+
   const handleSaveMyProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeProfile) return;
@@ -267,6 +313,7 @@ export default function SettingsPage() {
           name: profileName.trim(),
           email: profileEmail.trim(),
           avatar_color: profileColor,
+          avatar_icon: profileAvatar,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -312,6 +359,7 @@ export default function SettingsPage() {
           email: newEmail.trim(),
           pin: newProfilePin,
           avatar_color: newColor,
+          avatar_icon: newAvatar,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -327,6 +375,7 @@ export default function SettingsPage() {
       setNewEmail("");
       setNewProfilePin("");
       setNewColor(DEFAULT_PROFILE_THEME);
+      setNewAvatar(DEFAULT_PROFILE_AVATAR);
       setShowAddProfile(false);
       setManageMsg(`Προστέθηκε το προφίλ «${data.profile.name}»!`);
       await Promise.all([loadProfiles(), refreshAuth()]);
@@ -581,18 +630,55 @@ export default function SettingsPage() {
       {profilesSchemaReady && activeProfile && (
         <section className="ghibli-card space-y-3.5 p-4">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <User className="h-5 w-5 text-[var(--btn-primary-bg)]" />
-              <h2 className="font-display text-base font-extrabold text-[var(--ink-primary)]">
-                Το προφίλ μου
-              </h2>
+            <div className="flex items-center gap-2.5">
+              <ProfileAvatar icon={profileAvatar} themeColor={profileColor} size="md" />
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <User className="h-4 w-4 text-[var(--btn-primary-bg)]" />
+                  <h2 className="font-display text-base font-extrabold text-[var(--ink-primary)]">
+                    Το προφίλ μου
+                  </h2>
+                </div>
+                <span className="mt-1 inline-block rounded-full border border-[var(--btn-primary-border)]/35 bg-[var(--surface-tinted)] px-2.5 py-0.5 text-[11px] font-extrabold text-[var(--ink-primary)]">
+                  {activeProfile.is_owner ? "Κύριο προφίλ" : "Ενεργό προφίλ"}
+                </span>
+              </div>
             </div>
-            <span className="rounded-full border border-[var(--btn-primary-border)]/35 bg-[var(--surface-tinted)] px-2.5 py-0.5 text-[11px] font-extrabold text-[var(--ink-primary)]">
-              {activeProfile.is_owner ? "Κύριο προφίλ" : "Ενεργό προφίλ"}
-            </span>
           </div>
 
           <form onSubmit={handleSaveMyProfile} className="space-y-3.5">
+            {/* Επιλογέας Avatar */}
+            <div>
+              <span className="font-display block text-xs font-extrabold text-[var(--ink-primary)]">
+                Avatar προφίλ
+              </span>
+              <p className="mt-0.5 text-[11px] font-medium text-[var(--ink-secondary)]">
+                Φαίνεται στην αρχική οθόνη και δίπλα στο όνομά σας.
+              </p>
+              <div className="mt-2 grid grid-cols-3 gap-2">
+                {PROFILE_AVATAR_ICON_OPTIONS.map((opt) => {
+                  const selected = profileAvatar === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      disabled={savingAvatar}
+                      onClick={() => void handleSelectAvatar(opt.value)}
+                      className={`flex flex-col items-center rounded-2xl border-2 px-2 py-2 text-center transition active:scale-95 disabled:opacity-75 ${
+                        selected
+                          ? "border-[var(--btn-primary-border)] bg-[var(--surface-tinted)] shadow-[0_3px_0_var(--shadow-hard)]"
+                          : "border-[var(--border-soft)] bg-[var(--surface-soft)]"
+                      }`}
+                    >
+                      <ProfileAvatar icon={opt.value} size="sm" />
+                      <span className="mt-1 text-[11px] font-extrabold text-[var(--ink-primary)]">
+                        {opt.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <div>
               <label
                 htmlFor="my-profile-name"
@@ -1027,6 +1113,31 @@ export default function SettingsPage() {
               />
               <div className="space-y-1.5 pt-0.5">
                 <span className="block text-xs font-bold text-[var(--ink-secondary)]">
+                  Avatar προφίλ:
+                </span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {PROFILE_AVATAR_ICON_OPTIONS.map((opt) => {
+                    const selected = newAvatar === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setNewAvatar(opt.value)}
+                        className={`flex flex-col items-center rounded-xl border-2 px-1.5 py-1.5 text-center text-[10px] font-extrabold transition ${
+                          selected
+                            ? "border-[var(--btn-primary-border)] bg-[var(--surface-tinted)] text-[var(--ink-primary)] shadow-xs"
+                            : "border-[var(--border-soft)] bg-[var(--surface-card)] text-[var(--ink-secondary)]"
+                        }`}
+                      >
+                        <ProfileAvatar icon={opt.value} size="sm" />
+                        <span className="mt-1">{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="space-y-1.5 pt-0.5">
+                <span className="block text-xs font-bold text-[var(--ink-secondary)]">
                   Θέμα προφίλ:
                 </span>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -1083,11 +1194,11 @@ export default function SettingsPage() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <div
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 border-black/20 bg-gradient-to-br ${themeOpt.gradient} text-xs font-extrabold text-white`}
-                      >
-                        {p.name.slice(0, 2).toUpperCase()}
-                      </div>
+                      <ProfileAvatar
+                        icon={p.avatar_icon}
+                        themeColor={p.avatar_color}
+                        size="sm"
+                      />
                       <div className="min-w-0">
                         <p className="font-display truncate text-sm font-extrabold text-[var(--ink-primary)]">
                           {p.name} {isMe ? "(Εσείς)" : ""}

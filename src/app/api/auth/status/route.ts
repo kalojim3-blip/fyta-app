@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { getSessionInfo, isAuthenticated } from "@/lib/auth";
 import {
+  getVapidPublicKey,
+  isPushNotificationsConfigured,
+} from "@/lib/notifications";
+import {
   loadProfilesState,
   toLoginOption,
   toPublicProfile,
@@ -11,6 +15,9 @@ import { MAX_PROFILES } from "@/lib/types";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const pushConfigured = isPushNotificationsConfigured();
+  const vapidPublicKey = getVapidPublicKey();
+
   if (!isSupabaseConfigured()) {
     return NextResponse.json({
       configured: false,
@@ -18,6 +25,8 @@ export async function GET() {
       hasPin: false,
       authenticated: false,
       maxProfiles: MAX_PROFILES,
+      pushConfigured,
+      vapidPublicKey,
       profiles: [],
       currentProfile: null,
     });
@@ -46,6 +55,8 @@ export async function GET() {
         hasPin,
         authenticated: Boolean(currentProfile),
         maxProfiles: MAX_PROFILES,
+        pushConfigured,
+        vapidPublicKey,
         profiles: state.profiles.map(toLoginOption),
         currentProfile,
       });
@@ -66,6 +77,8 @@ export async function GET() {
           hasPin: false,
           authenticated: false,
           maxProfiles: MAX_PROFILES,
+          pushConfigured,
+          vapidPublicKey,
           profiles: [],
           currentProfile: null,
           error: "Η βάση δεδομένων δεν έχει αρχικοποιηθεί ακόμη.",
@@ -83,6 +96,8 @@ export async function GET() {
       hasPin,
       authenticated,
       maxProfiles: MAX_PROFILES,
+      pushConfigured,
+      vapidPublicKey,
       profiles: [],
       currentProfile: null,
     });
@@ -93,6 +108,8 @@ export async function GET() {
       hasPin: false,
       authenticated: false,
       maxProfiles: MAX_PROFILES,
+      pushConfigured,
+      vapidPublicKey,
       profiles: [],
       currentProfile: null,
     });

@@ -34,6 +34,7 @@ const ALL_SCREENS: LuffyScreen[] = [
   "settings",
   "login_profiles",
   "login_pin",
+  "register_wizard",
   "wizard_0",
   "wizard_1",
   "wizard_2",
@@ -59,7 +60,7 @@ const ALL_STATES: LuffyState[] = [
 ];
 
 describe("Luffy roaming assistant logic, 60fps brain & sounds", () => {
-  it("provides non-empty Greek hints for all 16 screens and infers routes cleanly", () => {
+  it("provides non-empty Greek hints for all 17 screens and infers routes cleanly", () => {
     for (const screen of ALL_SCREENS) {
       const hints = LUFFY_SCREEN_HINTS[screen];
       expect(hints.length).toBeGreaterThanOrEqual(2);

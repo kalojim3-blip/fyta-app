@@ -7,7 +7,11 @@ import {
   isValidPinFormat,
   isValidProfileName,
 } from "@/lib/auth";
-import { loadProfilesState } from "@/lib/profiles-server";
+import {
+  insertProfileSafely,
+  loadProfilesState,
+  normalizeAvatarIcon,
+} from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
 
 export async function POST(req: Request) {
@@ -23,11 +27,13 @@ export async function POST(req: Request) {
       pin?: string;
       name?: string;
       email?: string;
+      avatar_icon?: string;
     };
     const pin = typeof body.pin === "string" ? body.pin.trim() : "";
     const rawName = typeof body.name === "string" ? body.name.trim() : "";
     const name = rawName || "Κύριο Προφίλ";
     const rawEmail = typeof body.email === "string" ? body.email.trim() : "";
+    const avatarIcon = normalizeAvatarIcon(body.avatar_icon);
 
     if (!isValidPinFormat(pin)) {
       return NextResponse.json(
@@ -62,17 +68,17 @@ export async function POST(req: Request) {
         );
       }
 
-      const { data: created, error: insertProfileErr } = await supabase
-        .from("profiles")
-        .insert({
+      const { data: created, error: insertProfileErr } = await insertProfileSafely(
+        supabase,
+        {
           name,
           pin_hash: pinHash,
           email: rawEmail || null,
           avatar_color: "emerald",
+          avatar_icon: avatarIcon,
           is_owner: true,
-        })
-        .select("id")
-        .single();
+        }
+      );
 
       if (insertProfileErr || !created) {
         return NextResponse.json(

@@ -18,6 +18,7 @@ import {
   CartoonPlantIcon,
   GhibliHeaderBackdrop,
 } from "@/components/GhibliScene";
+import { ProfileAvatar } from "@/components/ProfileAvatar";
 import { formatGreekDate } from "@/lib/dates";
 import { LOCATION_LABELS, PlantWithMeta } from "@/lib/types";
 
@@ -128,9 +129,10 @@ export default function TodayPage() {
                   href="/settings"
                   className="inline-flex items-center gap-1.5 rounded-full border-2 border-white/50 bg-white/25 px-3 py-1 text-xs font-bold text-white backdrop-blur-sm transition active:scale-95"
                 >
-                  <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[var(--surface-card)] text-[10px] font-extrabold text-[var(--ink-primary)]">
-                    {auth.currentProfile.name.slice(0, 1).toUpperCase()}
-                  </span>
+                  <ProfileAvatar
+                    icon={auth.currentProfile.avatar_icon}
+                    size="xs"
+                  />
                   <span>{auth.currentProfile.name}</span>
                 </Link>
               )}

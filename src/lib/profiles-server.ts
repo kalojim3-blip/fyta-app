@@ -3,14 +3,35 @@ import { getSessionInfo } from "./auth";
 import { getNotificationEmail } from "./notifications";
 import {
   ProfileAvatarColor,
+  ProfileAvatarIcon,
   ProfileLoginOption,
   ProfileRow,
   PublicProfile,
+  resolveProfileAvatar,
   resolveProfileTheme,
 } from "./types";
 
 export function normalizeAvatarColor(raw: unknown): ProfileAvatarColor {
   return resolveProfileTheme(raw);
+}
+
+export function normalizeAvatarIcon(raw: unknown): ProfileAvatarIcon {
+  return resolveProfileAvatar(raw);
+}
+
+export function isMissingAvatarIconColumnError(
+  error: { code?: string; message?: string } | null | undefined
+): boolean {
+  if (!error) return false;
+  const msg = (error.message || "").toLowerCase();
+  if (!msg.includes("avatar_icon")) return false;
+  return (
+    error.code === "42703" ||
+    error.code === "PGRST204" ||
+    msg.includes("does not exist") ||
+    msg.includes("schema cache") ||
+    msg.includes("could not find")
+  );
 }
 
 export function isMissingProfilesSchemaError(
@@ -49,6 +70,7 @@ export function toLoginOption(profile: ProfileRow): ProfileLoginOption {
     id: profile.id,
     name: profile.name,
     avatar_color: normalizeAvatarColor(profile.avatar_color),
+    avatar_icon: normalizeAvatarIcon(profile.avatar_icon),
     is_owner: Boolean(profile.is_owner),
   };
 }
@@ -59,6 +81,7 @@ export function toPublicProfile(profile: ProfileRow): PublicProfile {
     name: profile.name,
     email: resolveProfileEmail(profile),
     avatar_color: normalizeAvatarColor(profile.avatar_color),
+    avatar_icon: normalizeAvatarIcon(profile.avatar_icon),
     is_owner: Boolean(profile.is_owner),
     created_at: profile.created_at,
   };
@@ -71,6 +94,7 @@ function normalizeProfileRow(raw: Record<string, unknown>): ProfileRow {
     pin_hash: typeof raw.pin_hash === "string" ? raw.pin_hash : "",
     email: typeof raw.email === "string" ? raw.email : null,
     avatar_color: normalizeAvatarColor(raw.avatar_color),
+    avatar_icon: normalizeAvatarIcon(raw.avatar_icon),
     is_owner: Boolean(raw.is_owner),
     push_subscriptions: raw.push_subscriptions ?? [],
     last_reminder_sent_date:
@@ -86,6 +110,91 @@ function normalizeProfileRow(raw: Record<string, unknown>): ProfileRow {
         ? raw.updated_at
         : new Date().toISOString(),
   };
+}
+
+export async function insertProfileSafely(
+  supabase: SupabaseClient,
+  payload: Record<string, unknown>
+): Promise<{
+  data: ProfileRow | null;
+  error: { code?: string; message?: string } | null;
+  avatarColumnMissing: boolean;
+}> {
+  const { data, error } = await supabase
+    .from("profiles")
+    .insert(payload)
+    .select("*")
+    .single();
+
+  if (!error && data) {
+    return {
+      data: normalizeProfileRow(data as Record<string, unknown>),
+      error: null,
+      avatarColumnMissing: false,
+    };
+  }
+
+  if (isMissingAvatarIconColumnError(error) && "avatar_icon" in payload) {
+    const fallbackPayload = { ...payload };
+    delete fallbackPayload.avatar_icon;
+    const { data: retried, error: retryErr } = await supabase
+      .from("profiles")
+      .insert(fallbackPayload)
+      .select("*")
+      .single();
+
+    return {
+      data: retried ? normalizeProfileRow(retried as Record<string, unknown>) : null,
+      error: retryErr,
+      avatarColumnMissing: true,
+    };
+  }
+
+  return { data: null, error, avatarColumnMissing: false };
+}
+
+export async function updateProfileSafely(
+  supabase: SupabaseClient,
+  profileId: string,
+  updates: Record<string, unknown>
+): Promise<{
+  data: ProfileRow | null;
+  error: { code?: string; message?: string } | null;
+  avatarColumnMissing: boolean;
+}> {
+  const { data, error } = await supabase
+    .from("profiles")
+    .update(updates)
+    .eq("id", profileId)
+    .select("*")
+    .single();
+
+  if (!error && data) {
+    return {
+      data: normalizeProfileRow(data as Record<string, unknown>),
+      error: null,
+      avatarColumnMissing: false,
+    };
+  }
+
+  if (isMissingAvatarIconColumnError(error) && "avatar_icon" in updates) {
+    const fallbackUpdates = { ...updates };
+    delete fallbackUpdates.avatar_icon;
+    const { data: retried, error: retryErr } = await supabase
+      .from("profiles")
+      .update(fallbackUpdates)
+      .eq("id", profileId)
+      .select("*")
+      .single();
+
+    return {
+      data: retried ? normalizeProfileRow(retried as Record<string, unknown>) : null,
+      error: retryErr,
+      avatarColumnMissing: true,
+    };
+  }
+
+  return { data: null, error, avatarColumnMissing: false };
 }
 
 /**

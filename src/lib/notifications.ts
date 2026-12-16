@@ -605,3 +605,106 @@ export async function sendPushNotifications(
     expiredEndpoints,
   };
 }
+
+export const ADMIN_CAPACITY_ALERT_EMAIL = "dimitris.kalo@hotmail.gr";
+
+export function shouldSendProfileLimitAlert(
+  previousCount: number,
+  newCount: number,
+  maxProfiles: number = 5
+): boolean {
+  return previousCount < maxProfiles && newCount >= maxProfiles;
+}
+
+export function buildProfileLimitReachedEmail(params: {
+  totalProfiles: number;
+  maxProfiles: number;
+  newestProfileName: string;
+  profileNames: string[];
+  appUrl: string;
+}): { subject: string; html: string; text: string } {
+  const safeAppUrl = escapeHtml(params.appUrl);
+  const safeNewest = escapeHtml(params.newestProfileName);
+  const countLabel = `${params.totalProfiles}/${params.maxProfiles}`;
+  const cleanNames = params.profileNames
+    .map((n) => n.trim())
+    .filter((n) => n.length > 0);
+
+  const subject = "Τα Φυτά μου — Φτάσαμε τους 5, φτιάξε και άλλους";
+
+  const text = [
+    "Γεια σου Δημήτρη!",
+    "",
+    "Φτάσαμε τους 5, φτιάξε και άλλους.",
+    `Συμπληρώθηκαν όλα τα διαθέσιμα προφίλ (${countLabel}).`,
+    `Νεότερο προφίλ: ${params.newestProfileName}`,
+    ...(cleanNames.length > 0 ? [`Όλα τα προφίλ: ${cleanNames.join(", ")}`] : []),
+    "",
+    `Άνοιγμα εφαρμογής: ${params.appUrl}`,
+  ].join("\n");
+
+  const listHtml = cleanNames
+    .map(
+      (name) =>
+        `<li style="margin:4px 0;color:#1F2923;font-weight:600;">${escapeHtml(name)}</li>`
+    )
+    .join("");
+
+  const html = `<!doctype html>
+<html lang="el">
+  <body style="margin:0;padding:0;background:#F4F6F5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1F2923;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:24px 12px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#FFFFFF;border-radius:20px;overflow:hidden;border:1px solid #E4E0D6;">
+            <tr>
+              <td style="background:linear-gradient(135deg,#065F46,#059669);padding:24px;color:#FFFFFF;">
+                <p style="margin:0;font-size:12px;opacity:0.85;">Ειδοποίηση διαχειριστή (${countLabel} προφίλ)</p>
+                <h1 style="margin:6px 0 0;font-size:21px;line-height:1.35;">Φτάσαμε τους 5, φτιάξε και άλλους</h1>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:22px 24px;font-size:15px;line-height:1.6;">
+                <p style="margin:0 0 12px;">Μόλις δημιουργήθηκε το <strong>${params.totalProfiles}ο προφίλ</strong> («${safeNewest}») και συμπληρώθηκε το όριο των ${params.maxProfiles} χρηστών στην εφαρμογή <strong>Τα Φυτά μου</strong>.</p>
+                ${
+                  listHtml
+                    ? `<div style="margin:14px 0;padding:12px 16px;border-radius:14px;background:#FAF9F5;border:1px solid #E4E0D6;"><p style="margin:0 0 6px;font-size:13px;color:#4B5563;font-weight:700;">Ενεργά προφίλ (${countLabel}):</p><ul style="margin:0;padding-left:18px;font-size:14px;">${listHtml}</ul></div>`
+                    : ""
+                }
+                <div style="margin-top:18px;text-align:center;">
+                  <a href="${safeAppUrl}" style="display:inline-block;background:#059669;color:#FFFFFF;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:12px;">Άνοιγμα εφαρμογής</a>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+  return { subject, html, text };
+}
+
+export async function notifyAdminProfileLimitReached(params: {
+  totalProfiles: number;
+  maxProfiles: number;
+  newestProfileName: string;
+  profileNames: string[];
+}): Promise<EmailSendResult> {
+  try {
+    const emailContent = buildProfileLimitReachedEmail({
+      ...params,
+      appUrl: getAppBaseUrl(),
+    });
+    return await sendReminderEmail({
+      to: ADMIN_CAPACITY_ALERT_EMAIL,
+      ...emailContent,
+    });
+  } catch {
+    return {
+      ok: false,
+      error: "Αποτυχία αποστολής ενημερωτικού email ορίου προφίλ.",
+    };
+  }
+}

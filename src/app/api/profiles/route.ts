@@ -6,7 +6,13 @@ import {
   isValidProfileName,
 } from "@/lib/auth";
 import {
+  notifyAdminProfileLimitReached,
+  shouldSendProfileLimitAlert,
+} from "@/lib/notifications";
+import {
+  insertProfileSafely,
   normalizeAvatarColor,
+  normalizeAvatarIcon,
   resolveAuthenticatedProfile,
   toPublicProfile,
 } from "@/lib/profiles-server";
@@ -82,12 +88,14 @@ export async function POST(req: Request) {
       pin?: string;
       email?: string;
       avatar_color?: string;
+      avatar_icon?: string;
     };
 
     const name = typeof body.name === "string" ? body.name.trim() : "";
     const pin = typeof body.pin === "string" ? body.pin.trim() : "";
     const email = typeof body.email === "string" ? body.email.trim() : "";
     const avatarColor = normalizeAvatarColor(body.avatar_color);
+    const avatarIcon = normalizeAvatarIcon(body.avatar_icon);
 
     if (!isValidProfileName(name)) {
       return NextResponse.json(
@@ -121,17 +129,17 @@ export async function POST(req: Request) {
       );
     }
 
-    const { data: inserted, error: insertError } = await supabase
-      .from("profiles")
-      .insert({
+    const { data: inserted, error: insertError } = await insertProfileSafely(
+      supabase,
+      {
         name,
         pin_hash: hashPin(pin),
         email,
         avatar_color: avatarColor,
+        avatar_icon: avatarIcon,
         is_owner: false,
-      })
-      .select("*")
-      .single();
+      }
+    );
 
     if (insertError || !inserted) {
       return NextResponse.json(
@@ -140,8 +148,19 @@ export async function POST(req: Request) {
       );
     }
 
+    const previousCount = auth.profiles.length;
+    const newCount = previousCount + 1;
+    if (shouldSendProfileLimitAlert(previousCount, newCount, MAX_PROFILES)) {
+      await notifyAdminProfileLimitReached({
+        totalProfiles: newCount,
+        maxProfiles: MAX_PROFILES,
+        newestProfileName: inserted.name,
+        profileNames: [...auth.profiles.map((p) => p.name), inserted.name],
+      });
+    }
+
     return NextResponse.json(
-      { profile: toPublicProfile(inserted as never) },
+      { profile: toPublicProfile(inserted) },
       { status: 201 }
     );
   } catch {

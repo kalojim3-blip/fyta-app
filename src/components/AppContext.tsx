@@ -24,6 +24,8 @@ interface AuthStatus {
   hasPin: boolean;
   authenticated: boolean;
   maxProfiles: number;
+  pushConfigured: boolean;
+  vapidPublicKey: string;
   profiles: ProfileLoginOption[];
   currentProfile: PublicProfile | null;
 }
@@ -64,6 +66,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     hasPin: false,
     authenticated: false,
     maxProfiles: MAX_PROFILES,
+    pushConfigured: false,
+    vapidPublicKey: "",
     profiles: [],
     currentProfile: null,
   });
@@ -205,6 +209,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         hasPin?: boolean;
         authenticated?: boolean;
         maxProfiles?: number;
+        pushConfigured?: boolean;
+        vapidPublicKey?: string;
         profiles?: ProfileLoginOption[];
         currentProfile?: PublicProfile | null;
       };
@@ -215,6 +221,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         hasPin: Boolean(data.hasPin),
         authenticated: Boolean(data.authenticated),
         maxProfiles: data.maxProfiles ?? MAX_PROFILES,
+        pushConfigured: Boolean(data.pushConfigured),
+        vapidPublicKey: typeof data.vapidPublicKey === "string" ? data.vapidPublicKey : "",
         profiles: Array.isArray(data.profiles) ? data.profiles : [],
         currentProfile: data.currentProfile ?? null,
       };
@@ -233,6 +241,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         hasPin: false,
         authenticated: false,
         maxProfiles: MAX_PROFILES,
+        pushConfigured: false,
+        vapidPublicKey: "",
         profiles: [],
         currentProfile: null,
       });

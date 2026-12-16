@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  ADMIN_CAPACITY_ALERT_EMAIL,
   buildDailyReminderEmail,
   buildDuePlantReminders,
+  buildProfileLimitReachedEmail,
   buildPushPayload,
   isMissingColumnError,
   mergePushSubscriptions,
   removePushSubscriptionsByEndpoint,
   sanitizePushSubscription,
   shouldRunDailyCron,
+  shouldSendProfileLimitAlert,
   verifyCronAuthorization,
 } from "../notifications";
 import { PlantRow } from "../types";
@@ -212,5 +215,33 @@ describe("push subscription helpers & schema detection", () => {
       })
     ).toBe(true);
     expect(isMissingColumnError({ code: "23505", message: "duplicate key" })).toBe(false);
+  });
+});
+
+describe("5/5 profile capacity admin email alert", () => {
+  it("targets the configured admin email and triggers only on reaching 5/5", () => {
+    expect(ADMIN_CAPACITY_ALERT_EMAIL).toBe("dimitris.kalo@hotmail.gr");
+    expect(shouldSendProfileLimitAlert(1, 2, 5)).toBe(false);
+    expect(shouldSendProfileLimitAlert(3, 4, 5)).toBe(false);
+    expect(shouldSendProfileLimitAlert(4, 5, 5)).toBe(true);
+    expect(shouldSendProfileLimitAlert(5, 5, 5)).toBe(false);
+  });
+
+  it("builds the Greek limit-reached email with all profile names escaped", () => {
+    const email = buildProfileLimitReachedEmail({
+      totalProfiles: 5,
+      maxProfiles: 5,
+      newestProfileName: "Ελένη <script>",
+      profileNames: ["Δημήτρης", "Μαρία", "Γιώργος", "Άννα", "Ελένη <script>"],
+      appUrl: "https://fyta-app.vercel.app",
+    });
+
+    expect(email.subject).toContain("Φτάσαμε τους 5, φτιάξε και άλλους");
+    expect(email.text).toContain("Φτάσαμε τους 5, φτιάξε και άλλους");
+    expect(email.text).toContain("5/5");
+    expect(email.text).toContain("Δημήτρης, Μαρία");
+    expect(email.html).toContain("Φτάσαμε τους 5, φτιάξε και άλλους");
+    expect(email.html).toContain("Ελένη &lt;script&gt;");
+    expect(email.html).not.toContain("<script>");
   });
 });
