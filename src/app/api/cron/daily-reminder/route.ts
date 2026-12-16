@@ -18,7 +18,7 @@ import {
 } from "@/lib/notifications";
 import { loadProfilesState, resolveProfileEmail } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
-import { PlantRow } from "@/lib/types";
+import { DEFAULT_REMINDER_HOUR, PlantRow } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -90,6 +90,7 @@ export async function GET(req: NextRequest) {
         athensHour,
         todayYmd,
         lastSentDate: profile.last_reminder_sent_date,
+        scheduledHour: profile.reminder_hour,
         force,
       });
 
@@ -133,6 +134,7 @@ export async function GET(req: NextRequest) {
           appUrl,
           dateLabel,
           profileName: profile.name,
+          reminderHour: profile.reminder_hour,
         });
         const emailRes = await sendReminderEmail({
           to: targetEmail,
@@ -146,6 +148,7 @@ export async function GET(req: NextRequest) {
       if (pushConfigured && subscriptions.length > 0) {
         const pushPayload = buildPushPayload(duePlants, {
           profileName: profile.name,
+          reminderHour: profile.reminder_hour,
         });
         const pushRes = await sendPushNotifications(subscriptions, pushPayload);
         pushSent = pushRes.sentCount;
@@ -226,6 +229,7 @@ export async function GET(req: NextRequest) {
     athensHour,
     todayYmd,
     lastSentDate,
+    scheduledHour: DEFAULT_REMINDER_HOUR,
     force,
   });
 
@@ -285,6 +289,7 @@ export async function GET(req: NextRequest) {
     const emailContent = buildDailyReminderEmail(duePlants, {
       appUrl: getAppBaseUrl(),
       dateLabel: formatGreekDate(todayYmd),
+      reminderHour: DEFAULT_REMINDER_HOUR,
     });
     emailResult = await sendReminderEmail({
       to: getNotificationEmail(),
@@ -343,4 +348,8 @@ export async function GET(req: NextRequest) {
     },
     { status: anyDelivered ? 200 : 500 }
   );
+}
+
+export async function POST(req: NextRequest) {
+  return GET(req);
 }

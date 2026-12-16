@@ -191,6 +191,48 @@ export const PROFILE_AVATAR_ICON_OPTIONS: ReadonlyArray<{
   { value: "bee", label: "Μελισσούλα", bg: "#FFF4BF", ring: "#C98C12" },
 ];
 
+export const DEFAULT_REMINDER_HOUR = 18;
+
+export function resolveReminderHour(raw: unknown): number {
+  if (typeof raw === "number" && Number.isInteger(raw) && raw >= 0 && raw <= 23) {
+    return raw;
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (/^\d{1,2}$/.test(trimmed)) {
+      const parsed = Number.parseInt(trimmed, 10);
+      if (parsed >= 0 && parsed <= 23) {
+        return parsed;
+      }
+    }
+  }
+  return DEFAULT_REMINDER_HOUR;
+}
+
+export function formatReminderHourLabel(hour: number): string {
+  const safe = resolveReminderHour(hour);
+  return `${String(safe).padStart(2, "0")}:00`;
+}
+
+export const REMINDER_HOUR_OPTIONS: ReadonlyArray<{
+  value: number;
+  label: string;
+  period: string;
+  isDefault?: boolean;
+}> = Array.from({ length: 24 }, (_, h) => ({
+  value: h,
+  label: `${String(h).padStart(2, "0")}:00`,
+  period:
+    h >= 5 && h < 12
+      ? "Πρωί"
+      : h >= 12 && h < 17
+        ? "Μεσημέρι"
+        : h >= 17 && h < 21
+          ? "Απόγευμα"
+          : "Βράδυ",
+  isDefault: h === DEFAULT_REMINDER_HOUR,
+}));
+
 export interface ProfileRow {
   id: string;
   name: string;
@@ -198,6 +240,7 @@ export interface ProfileRow {
   email: string | null;
   avatar_color: ProfileAvatarColor;
   avatar_icon: ProfileAvatarIcon;
+  reminder_hour: number;
   is_owner: boolean;
   push_subscriptions: unknown;
   last_reminder_sent_date: string | null;
@@ -219,6 +262,7 @@ export interface PublicProfile {
   email: string;
   avatar_color: ProfileAvatarColor;
   avatar_icon: ProfileAvatarIcon;
+  reminder_hour: number;
   is_owner: boolean;
   created_at?: string;
 }

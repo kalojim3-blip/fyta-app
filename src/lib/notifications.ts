@@ -3,9 +3,12 @@ import { sendNotification, setVapidDetails } from "web-push";
 import { diffDays, getAthensToday } from "./dates";
 import { isGmailConfigured, sendViaGmailSmtp } from "./gmail-smtp";
 import {
+  DEFAULT_REMINDER_HOUR,
+  formatReminderHourLabel,
   LOCATION_LABELS,
   POT_SIZE_LABELS,
   PlantRow,
+  resolveReminderHour,
 } from "./types";
 import { calculateWateringPlan } from "./watering";
 
@@ -34,7 +37,7 @@ export interface StoredPushSubscription {
 
 export interface CronRunDecision {
   run: boolean;
-  reason: "forced" | "already_sent_today" | "before_9am_athens" | "due_window";
+  reason: "forced" | "already_sent_today" | "before_scheduled_hour" | "due_window";
 }
 
 export interface EmailSendResult {
@@ -128,16 +131,20 @@ export function shouldRunDailyCron(params: {
   athensHour: number;
   todayYmd: string;
   lastSentDate: string | null;
+  scheduledHour?: number;
   force?: boolean;
 }): CronRunDecision {
+  const targetHour = resolveReminderHour(
+    params.scheduledHour ?? DEFAULT_REMINDER_HOUR
+  );
   if (params.force) {
     return { run: true, reason: "forced" };
   }
   if (params.lastSentDate && params.lastSentDate === params.todayYmd) {
     return { run: false, reason: "already_sent_today" };
   }
-  if (params.athensHour < 9) {
-    return { run: false, reason: "before_9am_athens" };
+  if (params.athensHour < targetHour) {
+    return { run: false, reason: "before_scheduled_hour" };
   }
   return { run: true, reason: "due_window" };
 }
@@ -201,6 +208,13 @@ function formatDueBadgeText(daysOverdue: number): string {
   return `Καθυστέρηση ${daysOverdue} ημερών`;
 }
 
+function getGreekGreetingForHour(hour: number): string {
+  const safe = resolveReminderHour(hour);
+  if (safe >= 5 && safe < 12) return "Καλημέρα";
+  if (safe >= 12) return "Καλησπέρα";
+  return "Γεια σου";
+}
+
 export function buildDailyReminderEmail(
   duePlants: DuePlantReminder[],
   options: {
@@ -208,24 +222,30 @@ export function buildDailyReminderEmail(
     dateLabel: string;
     isTest?: boolean;
     profileName?: string;
+    reminderHour?: number;
   }
 ): { subject: string; html: string; text: string } {
   const safeAppUrl = escapeHtml(options.appUrl);
   const safeDate = escapeHtml(options.dateLabel);
   const isTest = Boolean(options.isTest);
   const cleanProfileName = options.profileName?.trim() || "";
-  const greetingText = cleanProfileName ? `Καλημέρα, ${cleanProfileName}!` : "Καλημέρα!";
+  const reminderHour = resolveReminderHour(options.reminderHour ?? DEFAULT_REMINDER_HOUR);
+  const hourLabel = formatReminderHourLabel(reminderHour);
+  const greetingWord = getGreekGreetingForHour(reminderHour);
+  const greetingText = cleanProfileName
+    ? `${greetingWord}, ${cleanProfileName}!`
+    : `${greetingWord}!`;
   const greetingHtml = cleanProfileName
-    ? `Καλημέρα, ${escapeHtml(cleanProfileName)}!`
-    : "Καλημέρα!";
+    ? `${greetingWord}, ${escapeHtml(cleanProfileName)}!`
+    : `${greetingWord}!`;
 
   if (isTest && duePlants.length === 0) {
-    const subject = "Τα Φυτά μου — Δοκιμαστική ειδοποίηση 09:00";
+    const subject = `Τα Φυτά μου — Δοκιμαστική ειδοποίηση ${hourLabel}`;
     const text = [
       `${greetingText} (${options.dateLabel})`,
       "",
       "Αυτό είναι ένα δοκιμαστικό μήνυμα από την εφαρμογή «Τα Φυτά μου».",
-      "Οι καθημερινές ειδοποιήσεις στις 09:00 το πρωί (ώρα Ελλάδας) έχουν ρυθμιστεί σωστά.",
+      `Οι καθημερινές ειδοποιήσεις στις ${hourLabel} (ώρα Ελλάδας) έχουν ρυθμιστεί σωστά.`,
       "Στην κανονική λειτουργία, θα λαμβάνεις email μόνο τις ημέρες που τουλάχιστον ένα φυτό έχει σειρά για έλεγχο.",
       "",
       `Άνοιγμα εφαρμογής: ${options.appUrl}`,
@@ -246,7 +266,7 @@ export function buildDailyReminderEmail(
             </tr>
             <tr>
               <td style="padding:22px 24px;font-size:15px;line-height:1.6;">
-                <p style="margin:0 0 12px;"><strong>${greetingHtml}</strong> Οι καθημερινές πρωινές ειδοποιήσεις (09:00 ώρα Ελλάδας) λειτουργούν κανονικά.</p>
+                <p style="margin:0 0 12px;"><strong>${greetingHtml}</strong> Οι καθημερινές ειδοποιήσεις (${escapeHtml(hourLabel)} ώρα Ελλάδας) λειτουργούν κανονικά.</p>
                 <p style="margin:0 0 18px;color:#4B5563;">Αυτή τη στιγμή δεν υπάρχει κάποιο φυτό με σειρά για έλεγχο σήμερα. Στην καθημερινή λειτουργία θα λαμβάνεις email <strong>μόνο όταν κάποιο φυτό χρειάζεται έλεγχο ή πότισμα</strong>.</p>
                 <a href="${safeAppUrl}" style="display:inline-block;background:#059669;color:#FFFFFF;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:12px;">Άνοιγμα εφαρμογής</a>
               </td>
@@ -271,7 +291,7 @@ export function buildDailyReminderEmail(
   const textLines = [
     `${greetingText} (${options.dateLabel})`,
     isTest
-      ? "Δοκιμαστική προεπισκόπηση της πρωινής ειδοποίησης:"
+      ? `Δοκιμαστική προεπισκόπηση της καθημερινής ειδοποίησης (${hourLabel}):`
       : count === 1
         ? "Σήμερα 1 φυτό έχει σειρά για έλεγχο ποτίσματος:"
         : `Σήμερα ${count} φυτά έχουν σειρά για έλεγχο ποτίσματος:`,
@@ -360,19 +380,22 @@ export function buildDailyReminderEmail(
 
 export function buildPushPayload(
   duePlants: DuePlantReminder[],
-  options: { isTest?: boolean; profileName?: string } = {}
+  options: { isTest?: boolean; profileName?: string; reminderHour?: number } = {}
 ): PushNotificationPayload {
   const isTest = Boolean(options.isTest);
   const cleanName = options.profileName?.trim() || "";
   const namePrefix = cleanName ? `${cleanName}: ` : "";
   const prefix = isTest ? `[Δοκιμή] ` : "";
+  const hourLabel = formatReminderHourLabel(
+    options.reminderHour ?? DEFAULT_REMINDER_HOUR
+  );
 
   if (duePlants.length === 0) {
     return {
       title: `Τα Φυτά μου — Δοκιμή ειδοποίησης`,
       body: cleanName
-        ? `${cleanName}, οι καθημερινές ειδοποιήσεις στις 09:00 λειτουργούν κανονικά!`
-        : "Οι καθημερινές ειδοποιήσεις στις 09:00 λειτουργούν κανονικά!",
+        ? `${cleanName}, οι καθημερινές ειδοποιήσεις στις ${hourLabel} λειτουργούν κανονικά!`
+        : `Οι καθημερινές ειδοποιήσεις στις ${hourLabel} λειτουργούν κανονικά!`,
       url: "/",
       tag: "fyta-test-reminder",
     };

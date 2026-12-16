@@ -9,6 +9,7 @@ import {
   PublicProfile,
   resolveProfileAvatar,
   resolveProfileTheme,
+  resolveReminderHour,
 } from "./types";
 
 export function normalizeAvatarColor(raw: unknown): ProfileAvatarColor {
@@ -19,12 +20,44 @@ export function normalizeAvatarIcon(raw: unknown): ProfileAvatarIcon {
   return resolveProfileAvatar(raw);
 }
 
+export function normalizeReminderHour(raw: unknown): number {
+  return resolveReminderHour(raw);
+}
+
+export function isValidReminderHourInput(raw: unknown): boolean {
+  if (typeof raw === "number") {
+    return Number.isInteger(raw) && raw >= 0 && raw <= 23;
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!/^\d{1,2}$/.test(trimmed)) return false;
+    const parsed = Number.parseInt(trimmed, 10);
+    return parsed >= 0 && parsed <= 23;
+  }
+  return false;
+}
+
 export function isMissingAvatarIconColumnError(
   error: { code?: string; message?: string } | null | undefined
 ): boolean {
   if (!error) return false;
   const msg = (error.message || "").toLowerCase();
   if (!msg.includes("avatar_icon")) return false;
+  return (
+    error.code === "42703" ||
+    error.code === "PGRST204" ||
+    msg.includes("does not exist") ||
+    msg.includes("schema cache") ||
+    msg.includes("could not find")
+  );
+}
+
+export function isMissingReminderHourColumnError(
+  error: { code?: string; message?: string } | null | undefined
+): boolean {
+  if (!error) return false;
+  const msg = (error.message || "").toLowerCase();
+  if (!msg.includes("reminder_hour")) return false;
   return (
     error.code === "42703" ||
     error.code === "PGRST204" ||
@@ -82,6 +115,7 @@ export function toPublicProfile(profile: ProfileRow): PublicProfile {
     email: resolveProfileEmail(profile),
     avatar_color: normalizeAvatarColor(profile.avatar_color),
     avatar_icon: normalizeAvatarIcon(profile.avatar_icon),
+    reminder_hour: normalizeReminderHour(profile.reminder_hour),
     is_owner: Boolean(profile.is_owner),
     created_at: profile.created_at,
   };
@@ -95,6 +129,7 @@ function normalizeProfileRow(raw: Record<string, unknown>): ProfileRow {
     email: typeof raw.email === "string" ? raw.email : null,
     avatar_color: normalizeAvatarColor(raw.avatar_color),
     avatar_icon: normalizeAvatarIcon(raw.avatar_icon),
+    reminder_hour: normalizeReminderHour(raw.reminder_hour),
     is_owner: Boolean(raw.is_owner),
     push_subscriptions: raw.push_subscriptions ?? [],
     last_reminder_sent_date:
@@ -120,37 +155,39 @@ export async function insertProfileSafely(
   error: { code?: string; message?: string } | null;
   avatarColumnMissing: boolean;
 }> {
-  const { data, error } = await supabase
-    .from("profiles")
-    .insert(payload)
-    .select("*")
-    .single();
+  const currentPayload = { ...payload };
+  let avatarColumnMissing = false;
 
-  if (!error && data) {
-    return {
-      data: normalizeProfileRow(data as Record<string, unknown>),
-      error: null,
-      avatarColumnMissing: false,
-    };
-  }
-
-  if (isMissingAvatarIconColumnError(error) && "avatar_icon" in payload) {
-    const fallbackPayload = { ...payload };
-    delete fallbackPayload.avatar_icon;
-    const { data: retried, error: retryErr } = await supabase
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const { data, error } = await supabase
       .from("profiles")
-      .insert(fallbackPayload)
+      .insert(currentPayload)
       .select("*")
       .single();
 
-    return {
-      data: retried ? normalizeProfileRow(retried as Record<string, unknown>) : null,
-      error: retryErr,
-      avatarColumnMissing: true,
-    };
+    if (!error && data) {
+      return {
+        data: normalizeProfileRow(data as Record<string, unknown>),
+        error: null,
+        avatarColumnMissing,
+      };
+    }
+
+    if (isMissingAvatarIconColumnError(error) && "avatar_icon" in currentPayload) {
+      delete currentPayload.avatar_icon;
+      avatarColumnMissing = true;
+      continue;
+    }
+
+    if (isMissingReminderHourColumnError(error) && "reminder_hour" in currentPayload) {
+      delete currentPayload.reminder_hour;
+      continue;
+    }
+
+    return { data: null, error, avatarColumnMissing };
   }
 
-  return { data: null, error, avatarColumnMissing: false };
+  return { data: null, error: { message: "Insert retry exhausted" }, avatarColumnMissing };
 }
 
 export async function updateProfileSafely(
@@ -162,39 +199,40 @@ export async function updateProfileSafely(
   error: { code?: string; message?: string } | null;
   avatarColumnMissing: boolean;
 }> {
-  const { data, error } = await supabase
-    .from("profiles")
-    .update(updates)
-    .eq("id", profileId)
-    .select("*")
-    .single();
+  const currentUpdates = { ...updates };
+  let avatarColumnMissing = false;
 
-  if (!error && data) {
-    return {
-      data: normalizeProfileRow(data as Record<string, unknown>),
-      error: null,
-      avatarColumnMissing: false,
-    };
-  }
-
-  if (isMissingAvatarIconColumnError(error) && "avatar_icon" in updates) {
-    const fallbackUpdates = { ...updates };
-    delete fallbackUpdates.avatar_icon;
-    const { data: retried, error: retryErr } = await supabase
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const { data, error } = await supabase
       .from("profiles")
-      .update(fallbackUpdates)
+      .update(currentUpdates)
       .eq("id", profileId)
       .select("*")
       .single();
 
-    return {
-      data: retried ? normalizeProfileRow(retried as Record<string, unknown>) : null,
-      error: retryErr,
-      avatarColumnMissing: true,
-    };
+    if (!error && data) {
+      return {
+        data: normalizeProfileRow(data as Record<string, unknown>),
+        error: null,
+        avatarColumnMissing,
+      };
+    }
+
+    if (isMissingAvatarIconColumnError(error) && "avatar_icon" in currentUpdates) {
+      delete currentUpdates.avatar_icon;
+      avatarColumnMissing = true;
+      continue;
+    }
+
+    if (isMissingReminderHourColumnError(error) && "reminder_hour" in currentUpdates) {
+      delete currentUpdates.reminder_hour;
+      continue;
+    }
+
+    return { data: null, error, avatarColumnMissing };
   }
 
-  return { data: null, error, avatarColumnMissing: false };
+  return { data: null, error: { message: "Update retry exhausted" }, avatarColumnMissing };
 }
 
 /**

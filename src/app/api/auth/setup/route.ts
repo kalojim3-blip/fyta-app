@@ -13,6 +13,7 @@ import {
   normalizeAvatarIcon,
 } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
+import { DEFAULT_REMINDER_HOUR } from "@/lib/types";
 
 export async function POST(req: Request) {
   if (!isSupabaseConfigured()) {
@@ -76,6 +77,7 @@ export async function POST(req: Request) {
           email: rawEmail || null,
           avatar_color: "emerald",
           avatar_icon: avatarIcon,
+          reminder_hour: DEFAULT_REMINDER_HOUR,
           is_owner: true,
         }
       );

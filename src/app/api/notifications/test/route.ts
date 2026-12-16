@@ -19,7 +19,7 @@ import {
   resolveProfileEmail,
 } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
-import { PlantRow } from "@/lib/types";
+import { DEFAULT_REMINDER_HOUR, PlantRow } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -64,12 +64,14 @@ export async function POST() {
 
   let targetEmail = getNotificationEmail();
   let profileName: string | undefined;
+  let reminderHour = DEFAULT_REMINDER_HOUR;
   let schemaHasColumns = true;
   let subscriptions = [] as ReturnType<typeof sanitizePushSubscriptionsList>;
 
   if (auth.schemaReady && auth.profile) {
     targetEmail = resolveProfileEmail(auth.profile);
     profileName = auth.profile.name;
+    reminderHour = auth.profile.reminder_hour;
     subscriptions = sanitizePushSubscriptionsList(auth.profile.push_subscriptions);
   } else {
     const { data: settingsData, error: settingsError } = await supabase
@@ -96,6 +98,7 @@ export async function POST() {
       dateLabel: formatGreekDate(todayYmd),
       isTest: true,
       profileName,
+      reminderHour,
     });
     const res = await sendReminderEmail({
       to: targetEmail,
@@ -115,6 +118,7 @@ export async function POST() {
     const pushPayload = buildPushPayload(duePlants, {
       isTest: true,
       profileName,
+      reminderHour,
     });
     const pushRes = await sendPushNotifications(subscriptions, pushPayload);
     pushSent = pushRes.sentCount;

@@ -6,6 +6,7 @@ import {
   BellOff,
   Check,
   CheckCircle2,
+  Clock,
   Eye,
   EyeOff,
   KeyRound,
@@ -37,6 +38,8 @@ import { playThemeSelectCue, THEME_TRACK_META } from "@/lib/theme-music";
 import {
   DEFAULT_PROFILE_AVATAR,
   DEFAULT_PROFILE_THEME,
+  DEFAULT_REMINDER_HOUR,
+  formatReminderHourLabel,
   isMusicalTheme,
   MAX_PROFILES,
   PROFILE_AVATAR_ICON_OPTIONS,
@@ -44,8 +47,10 @@ import {
   ProfileAvatarColor,
   ProfileAvatarIcon,
   PublicProfile,
+  REMINDER_HOUR_OPTIONS,
   resolveProfileAvatar,
   resolveProfileTheme,
+  resolveReminderHour,
 } from "@/lib/types";
 
 interface NotificationStatusResponse {
@@ -56,6 +61,7 @@ interface NotificationStatusResponse {
   pushConfigured: boolean;
   vapidPublicKey: string;
   pushSubscriptionCount: number;
+  reminderHour?: number;
   lastReminderSentDate: string | null;
   schemaReady: boolean;
 }
@@ -142,6 +148,8 @@ export default function SettingsPage() {
   // Ειδοποιήσεις
   const [notifStatus, setNotifStatus] = useState<NotificationStatusResponse | null>(null);
   const [notifLoading, setNotifLoading] = useState(true);
+  const [reminderHour, setReminderHour] = useState<number>(DEFAULT_REMINDER_HOUR);
+  const [savingReminderHour, setSavingReminderHour] = useState(false);
   const [pushSupported, setPushSupported] = useState(false);
   const [pushPermission, setPushPermission] = useState<NotificationPermission>("default");
   const [deviceSubscribed, setDeviceSubscribed] = useState(false);
@@ -172,6 +180,7 @@ export default function SettingsPage() {
         setProfileEmail(data.currentProfile.email || "");
         setProfileColor(resolved);
         setProfileAvatar(resolveProfileAvatar(data.currentProfile.avatar_icon));
+        setReminderHour(resolveReminderHour(data.currentProfile.reminder_hour));
       }
     } catch {
       // Αγνοούμε σιωπηλά
@@ -185,6 +194,9 @@ export default function SettingsPage() {
       if (res.ok) {
         const data = (await res.json()) as NotificationStatusResponse;
         setNotifStatus(data);
+        if (typeof data.reminderHour === "number") {
+          setReminderHour(resolveReminderHour(data.reminderHour));
+        }
       }
     } catch {
       // Αγνοούμε σιωπηλά αν αποτύχει προσωρινά
@@ -439,6 +451,45 @@ export default function SettingsPage() {
       setManageErr("Πρόβλημα σύνδεσης.");
     } finally {
       setManageBusyId(null);
+    }
+  };
+
+  const handleChangeReminderHour = async (nextHour: number) => {
+    const safeHour = resolveReminderHour(nextHour);
+    setReminderHour(safeHour);
+    if (!activeProfile) return;
+
+    setNotifMessage(null);
+    setNotifError(null);
+    setSavingReminderHour(true);
+
+    try {
+      const res = await fetch(`/api/profiles/${activeProfile.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reminder_hour: safeHour }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        profile?: PublicProfile;
+        error?: string;
+      };
+      if (!res.ok || !data.profile) {
+        setNotifError(data.error || "Δεν ήταν δυνατή η αποθήκευση της ώρας ειδοποίησης.");
+        return;
+      }
+
+      setActiveProfile(data.profile);
+      setProfilesList((prev) =>
+        prev.map((item) => (item.id === data.profile!.id ? data.profile! : item))
+      );
+      setNotifMessage(
+        `Η καθημερινή ώρα ειδοποιήσεων ορίστηκε στις ${formatReminderHourLabel(safeHour)}!`
+      );
+      await refreshAuth();
+    } catch {
+      setNotifError("Πρόβλημα σύνδεσης κατά την αποθήκευση της ώρας.");
+    } finally {
+      setSavingReminderHour(false);
     }
   };
 
@@ -939,9 +990,65 @@ export default function SettingsPage() {
         <div className="flex items-center gap-2">
           <Bell className="h-5 w-5 text-[var(--btn-primary-bg)]" />
           <h2 className="font-display text-base font-extrabold text-[var(--ink-primary)]">
-            Καθημερινές ειδοποιήσεις (09:00)
+            Καθημερινές ειδοποιήσεις ({formatReminderHourLabel(reminderHour)})
           </h2>
         </div>
+
+        {/* Επιλογή ώρας ειδοποιήσεων (κοινή για email & κινητό) */}
+        {profilesSchemaReady && activeProfile && (
+          <div className="ghibli-soft-box space-y-2.5 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Clock className="h-4 w-4 text-[var(--btn-primary-bg)]" />
+                <label
+                  htmlFor="reminder-hour-select"
+                  className="text-xs font-extrabold text-[var(--ink-primary)]"
+                >
+                  Ώρα ειδοποιήσεων (email &amp; κινητό)
+                </label>
+              </div>
+              <span className="rounded-full border border-[var(--border-soft)] bg-[var(--surface-card)] px-2 py-0.5 text-[11px] font-extrabold text-[var(--ink-primary)]">
+                {formatReminderHourLabel(reminderHour)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-4 gap-1.5">
+              {[9, 12, 18, 20].map((preset) => {
+                const active = reminderHour === preset;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    disabled={savingReminderHour}
+                    onClick={() => void handleChangeReminderHour(preset)}
+                    className={`min-h-[36px] rounded-xl border-2 text-xs font-extrabold transition disabled:opacity-60 ${
+                      active
+                        ? "border-[var(--btn-primary-border)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] shadow-2xs"
+                        : "border-[var(--border-soft)] bg-[var(--surface-card)] text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    {formatReminderHourLabel(preset)}
+                  </button>
+                );
+              })}
+            </div>
+
+            <select
+              id="reminder-hour-select"
+              disabled={savingReminderHour}
+              value={reminderHour}
+              onChange={(e) => void handleChangeReminderHour(Number(e.target.value))}
+              className="ghibli-input min-h-[44px] w-full bg-[var(--surface-card)] px-3 text-xs font-bold disabled:opacity-60"
+            >
+              {REMINDER_HOUR_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label} — {opt.period}
+                  {opt.isDefault ? " (Προεπιλογή)" : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <div className="ghibli-soft-box space-y-1.5 p-3 text-xs">
           <div className="flex items-center gap-2 font-bold text-[var(--ink-primary)]">
@@ -961,7 +1068,11 @@ export default function SettingsPage() {
             </p>
           )}
           <p className="leading-relaxed text-[var(--ink-secondary)]">
-            Αυτόματος έλεγχος κάθε πρωί γύρω στις 09:00 (ώρα Ελλάδας). Λαμβάνετε email{" "}
+            Αυτόματος έλεγχος κάθε μέρα στις{" "}
+            <strong className="text-[var(--ink-primary)]">
+              {formatReminderHourLabel(reminderHour)}
+            </strong>{" "}
+            (ώρα Ελλάδας). Λαμβάνετε ειδοποίηση{" "}
             <strong className="text-[var(--ink-primary)]">μόνο</strong> τις ημέρες που
             κάποιο δικό σας φυτό χρειάζεται έλεγχο.
           </p>

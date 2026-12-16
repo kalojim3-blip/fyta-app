@@ -7,8 +7,10 @@ import {
 } from "@/lib/auth";
 import { deletePlantPhoto } from "@/lib/plants-server";
 import {
+  isValidReminderHourInput,
   normalizeAvatarColor,
   normalizeAvatarIcon,
+  normalizeReminderHour,
   resolveAuthenticatedProfile,
   toPublicProfile,
   updateProfileSafely,
@@ -58,6 +60,7 @@ export async function PATCH(req: Request, context: RouteContext) {
       email?: string;
       avatar_color?: string;
       avatar_icon?: string;
+      reminder_hour?: number | string;
       newPin?: string;
     };
 
@@ -103,6 +106,16 @@ export async function PATCH(req: Request, context: RouteContext) {
 
     if (typeof body.avatar_icon === "string") {
       updates.avatar_icon = normalizeAvatarIcon(body.avatar_icon);
+    }
+
+    if (body.reminder_hour !== undefined) {
+      if (!isValidReminderHourInput(body.reminder_hour)) {
+        return NextResponse.json(
+          { error: "Επιλέξτε έγκυρη ώρα ειδοποίησης (00:00 έως 23:00)." },
+          { status: 400 }
+        );
+      }
+      updates.reminder_hour = normalizeReminderHour(body.reminder_hour);
     }
 
     if (typeof body.newPin === "string" && body.newPin.trim().length > 0) {

@@ -13,6 +13,7 @@ import {
   insertProfileSafely,
   normalizeAvatarColor,
   normalizeAvatarIcon,
+  normalizeReminderHour,
   resolveAuthenticatedProfile,
   toPublicProfile,
 } from "@/lib/profiles-server";
@@ -89,6 +90,7 @@ export async function POST(req: Request) {
       email?: string;
       avatar_color?: string;
       avatar_icon?: string;
+      reminder_hour?: number | string;
     };
 
     const name = typeof body.name === "string" ? body.name.trim() : "";
@@ -96,6 +98,7 @@ export async function POST(req: Request) {
     const email = typeof body.email === "string" ? body.email.trim() : "";
     const avatarColor = normalizeAvatarColor(body.avatar_color);
     const avatarIcon = normalizeAvatarIcon(body.avatar_icon);
+    const reminderHour = normalizeReminderHour(body.reminder_hour);
 
     if (!isValidProfileName(name)) {
       return NextResponse.json(
@@ -137,6 +140,7 @@ export async function POST(req: Request) {
         email,
         avatar_color: avatarColor,
         avatar_icon: avatarIcon,
+        reminder_hour: reminderHour,
         is_owner: false,
       }
     );

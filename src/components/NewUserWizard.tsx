@@ -8,6 +8,7 @@ import {
   Check,
   CheckCircle2,
   ChevronRight,
+  Clock,
   Delete,
   Loader2,
   Lock,
@@ -25,11 +26,14 @@ import { playThemeSelectCue } from "@/lib/theme-music";
 import {
   DEFAULT_PROFILE_AVATAR,
   DEFAULT_PROFILE_THEME,
+  DEFAULT_REMINDER_HOUR,
+  formatReminderHourLabel,
   PROFILE_AVATAR_ICON_OPTIONS,
   PROFILE_AVATAR_OPTIONS,
   ProfileAvatarColor,
   ProfileAvatarIcon,
   ProfileLoginOption,
+  REMINDER_HOUR_OPTIONS,
 } from "@/lib/types";
 
 interface NewUserWizardProps {
@@ -90,6 +94,7 @@ export function NewUserWizard({
 
   // Βήμα 3: Ειδοποιήσεις
   const [notifChoice, setNotifChoice] = useState<NotificationChoice>("email");
+  const [reminderHour, setReminderHour] = useState<number>(DEFAULT_REMINDER_HOUR);
   const [email, setEmail] = useState("");
   const [notifError, setNotifError] = useState<string | null>(null);
   const [pushSupported, setPushSupported] = useState(false);
@@ -296,6 +301,7 @@ export function NewUserWizard({
           pin: confirmedPin,
           email: includeEmail ? email.trim() : "",
           pushSubscription: includePush ? pushSubJson : null,
+          reminder_hour: reminderHour,
           avatar_color: selectedTheme,
         }),
       });
@@ -321,15 +327,16 @@ export function NewUserWizard({
 
   const animClass = direction === "next" ? "animate-wrapped-next" : "animate-wrapped-prev";
 
+  const hourLabel = formatReminderHourLabel(reminderHour);
   const notifSummaryLabel =
     notifChoice === "email"
-      ? `Email: ${email.trim()}`
+      ? `Email (${hourLabel}): ${email.trim()}`
       : notifChoice === "push"
         ? pushSubJson
-          ? "Κινητό (ενεργό)"
-          : "Κινητό (από Ρυθμίσεις)"
+          ? `Κινητό (${hourLabel} · ενεργό)`
+          : `Κινητό (${hourLabel})`
         : notifChoice === "both"
-          ? `Email & Κινητό`
+          ? `Email & Κινητό (${hourLabel})`
           : "Χωρίς ειδοποιήσεις";
 
   return (
@@ -597,10 +604,10 @@ export function NewUserWizard({
                   <Bell className="h-6 w-6" />
                 </div>
                 <h1 className="font-display text-2xl font-extrabold text-[var(--ink-primary)]">
-                  Πώς θέλεις ειδοποιήσεις στις 09:00;
+                  Πώς θέλεις ειδοποιήσεις;
                 </h1>
                 <p className="mt-1 text-xs font-medium text-[var(--ink-secondary)]">
-                  Λαμβάνεις υπενθύμιση μόνο τις ημέρες που κάποιο φυτό σου θέλει έλεγχο.
+                  Λαμβάνεις υπενθύμιση στις {hourLabel} μόνο τις ημέρες που κάποιο φυτό σου θέλει έλεγχο.
                 </p>
               </div>
 
@@ -689,6 +696,33 @@ export function NewUserWizard({
                       </span>
                     </button>
                   )}
+                </div>
+              )}
+
+              {notifChoice !== "none" && (
+                <div className="ghibli-card space-y-2 p-4">
+                  <div className="flex items-center gap-1.5">
+                    <Clock className="h-4 w-4 text-[var(--btn-primary-bg)]" />
+                    <label
+                      htmlFor="wizard-reminder-hour"
+                      className="text-xs font-extrabold text-[var(--ink-primary)]"
+                    >
+                      Ώρα ειδοποίησης (ώρα Ελλάδας)
+                    </label>
+                  </div>
+                  <select
+                    id="wizard-reminder-hour"
+                    value={reminderHour}
+                    onChange={(e) => setReminderHour(Number(e.target.value))}
+                    className="ghibli-input min-h-[46px] w-full px-3 text-xs font-bold"
+                  >
+                    {REMINDER_HOUR_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label} — {opt.period}
+                        {opt.isDefault ? " (Προεπιλογή)" : ""}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               )}
 

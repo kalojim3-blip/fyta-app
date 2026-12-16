@@ -13,7 +13,17 @@ import {
   shouldSendProfileLimitAlert,
   verifyCronAuthorization,
 } from "../notifications";
-import { PlantRow } from "../types";
+import {
+  isMissingReminderHourColumnError,
+  isValidReminderHourInput,
+} from "../profiles-server";
+import {
+  DEFAULT_REMINDER_HOUR,
+  formatReminderHourLabel,
+  PlantRow,
+  REMINDER_HOUR_OPTIONS,
+  resolveReminderHour,
+} from "../types";
 
 function makePlant(overrides: Partial<PlantRow> = {}): PlantRow {
   return {
@@ -44,47 +54,102 @@ describe("cron authorization & schedule window", () => {
     expect(verifyCronAuthorization("Bearer short", "short")).toBe(false);
   });
 
-  it("skips before 09:00 Athens time and avoids duplicate daily runs", () => {
-    // Χειμώνας: 06:00 UTC είναι 08:00 Ελλάδας -> πρέπει να παραλειφθεί
+  it("respects default 18:00 and custom per-profile scheduled hours without duplicate runs", () => {
+    // Προεπιλογή 18:00: στις 17:00 Ελλάδας -> παραλείπεται
     expect(
       shouldRunDailyCron({
-        slot: "summer",
-        athensHour: 8,
+        slot: null,
+        athensHour: 17,
         todayYmd: "2026-12-15",
         lastSentDate: null,
       })
-    ).toEqual({ run: false, reason: "before_9am_athens" });
+    ).toEqual({ run: false, reason: "before_scheduled_hour" });
 
-    // Στις 09:00 Ελλάδας -> τρέχει κανονικά
+    // Προεπιλογή 18:00: στις 18:00 Ελλάδας -> τρέχει κανονικά
     expect(
       shouldRunDailyCron({
-        slot: "winter",
-        athensHour: 9,
+        slot: null,
+        athensHour: 18,
         todayYmd: "2026-12-15",
         lastSentDate: null,
       })
     ).toEqual({ run: true, reason: "due_window" });
 
-    // Καλοκαίρι: το 06:00 UTC έτρεξε στις 09:00, άρα το 07:00 UTC (10:00) παραλείπεται
+    // Προσαρμοσμένη ώρα 09:00: στις 08:00 παραλείπεται, στις 09:00 τρέχει
     expect(
       shouldRunDailyCron({
-        slot: "winter",
-        athensHour: 10,
+        slot: null,
+        athensHour: 8,
+        todayYmd: "2026-12-15",
+        lastSentDate: null,
+        scheduledHour: 9,
+      })
+    ).toEqual({ run: false, reason: "before_scheduled_hour" });
+
+    expect(
+      shouldRunDailyCron({
+        slot: null,
+        athensHour: 9,
+        todayYmd: "2026-12-15",
+        lastSentDate: null,
+        scheduledHour: 9,
+      })
+    ).toEqual({ run: true, reason: "due_window" });
+
+    // Αν έχει ήδη σταλεί σήμερα -> παραλείπεται
+    expect(
+      shouldRunDailyCron({
+        slot: null,
+        athensHour: 19,
         todayYmd: "2026-12-15",
         lastSentDate: "2026-12-15",
+        scheduledHour: 18,
       })
     ).toEqual({ run: false, reason: "already_sent_today" });
 
     // Force bypasses checks
     expect(
       shouldRunDailyCron({
-        slot: "summer",
+        slot: null,
         athensHour: 8,
         todayYmd: "2026-12-15",
         lastSentDate: "2026-12-15",
+        scheduledHour: 18,
         force: true,
       })
     ).toEqual({ run: true, reason: "forced" });
+  });
+
+  it("validates and resolves reminder hours with 18:00 default", () => {
+    expect(DEFAULT_REMINDER_HOUR).toBe(18);
+    expect(REMINDER_HOUR_OPTIONS).toHaveLength(24);
+    expect(REMINDER_HOUR_OPTIONS.find((o) => o.isDefault)?.value).toBe(18);
+    expect(formatReminderHourLabel(18)).toBe("18:00");
+    expect(formatReminderHourLabel(9)).toBe("09:00");
+    expect(resolveReminderHour(20)).toBe(20);
+    expect(resolveReminderHour("7")).toBe(7);
+    expect(resolveReminderHour(25)).toBe(18);
+    expect(resolveReminderHour(null)).toBe(18);
+
+    expect(isValidReminderHourInput(0)).toBe(true);
+    expect(isValidReminderHourInput(18)).toBe(true);
+    expect(isValidReminderHourInput("23")).toBe(true);
+    expect(isValidReminderHourInput(24)).toBe(false);
+    expect(isValidReminderHourInput(-1)).toBe(false);
+    expect(isValidReminderHourInput("abc")).toBe(false);
+
+    expect(
+      isMissingReminderHourColumnError({
+        code: "PGRST204",
+        message: "Could not find the 'reminder_hour' column of 'profiles'",
+      })
+    ).toBe(true);
+    expect(
+      isMissingReminderHourColumnError({
+        code: "42703",
+        message: "column avatar_icon does not exist",
+      })
+    ).toBe(false);
   });
 });
 
@@ -119,9 +184,21 @@ describe("due plant reminders & messages", () => {
       profileName: "Μαρία <User>",
     });
     expect(emptyTest.subject).toContain("Δοκιμαστική");
+    expect(emptyTest.subject).toContain("18:00");
     expect(emptyTest.html).toContain("μόνο όταν κάποιο φυτό χρειάζεται έλεγχο");
-    expect(emptyTest.html).toContain("Καλημέρα, Μαρία &lt;User&gt;!");
-    expect(emptyTest.text).toContain("Καλημέρα, Μαρία <User>!");
+    expect(emptyTest.html).toContain("Καλησπέρα, Μαρία &lt;User&gt;!");
+    expect(emptyTest.text).toContain("Καλησπέρα, Μαρία <User>!");
+    expect(emptyTest.text).toContain("18:00");
+
+    const morningTest = buildDailyReminderEmail([], {
+      appUrl: "https://fyta.example.vercel.app",
+      dateLabel: "15 Δεκ 2026",
+      isTest: true,
+      profileName: "Μαρία",
+      reminderHour: 9,
+    });
+    expect(morningTest.subject).toContain("09:00");
+    expect(morningTest.text).toContain("Καλημέρα, Μαρία!");
 
     const due = buildDuePlantReminders(
       [makePlant({ name: "Φίκος <Test>", next_check_date: "2026-12-14" })],
@@ -160,7 +237,10 @@ describe("due plant reminders & messages", () => {
   });
 
   it("builds push payloads for test, 1 plant, and multiple plants", () => {
-    expect(buildPushPayload([], { isTest: true }).title).toContain("Δοκιμή");
+    const defaultPush = buildPushPayload([], { isTest: true });
+    expect(defaultPush.title).toContain("Δοκιμή");
+    expect(defaultPush.body).toContain("18:00");
+    expect(buildPushPayload([], { isTest: true, reminderHour: 20 }).body).toContain("20:00");
 
     const one = buildDuePlantReminders([makePlant({ id: "abc", name: "Μονστέρα" })], now);
     const pOne = buildPushPayload(one, { profileName: "Δημήτρης" });
