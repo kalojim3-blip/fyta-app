@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { sendNotification, setVapidDetails } from "web-push";
 import { diffDays, getAthensToday } from "./dates";
+import { isGmailConfigured, sendViaGmailSmtp } from "./gmail-smtp";
 import {
   LOCATION_LABELS,
   POT_SIZE_LABELS,
@@ -67,7 +68,18 @@ export function getVapidPublicKey(): string {
   return process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || "";
 }
 
+export function getEmailProvider(): "gmail" | "resend" | "none" {
+  if (isGmailConfigured()) return "gmail";
+  if (process.env.RESEND_API_KEY?.trim()) return "resend";
+  return "none";
+}
+
+export function isMultiUserEmailReady(): boolean {
+  return isGmailConfigured();
+}
+
 export function isEmailNotificationsConfigured(): boolean {
+  if (isGmailConfigured()) return true;
   return Boolean(process.env.RESEND_API_KEY?.trim() && getNotificationEmail());
 }
 
@@ -195,16 +207,22 @@ export function buildDailyReminderEmail(
     appUrl: string;
     dateLabel: string;
     isTest?: boolean;
+    profileName?: string;
   }
 ): { subject: string; html: string; text: string } {
   const safeAppUrl = escapeHtml(options.appUrl);
   const safeDate = escapeHtml(options.dateLabel);
   const isTest = Boolean(options.isTest);
+  const cleanProfileName = options.profileName?.trim() || "";
+  const greetingText = cleanProfileName ? `Καλημέρα, ${cleanProfileName}!` : "Καλημέρα!";
+  const greetingHtml = cleanProfileName
+    ? `Καλημέρα, ${escapeHtml(cleanProfileName)}!`
+    : "Καλημέρα!";
 
   if (isTest && duePlants.length === 0) {
     const subject = "Τα Φυτά μου — Δοκιμαστική ειδοποίηση 09:00";
     const text = [
-      `Καλημέρα! (${options.dateLabel})`,
+      `${greetingText} (${options.dateLabel})`,
       "",
       "Αυτό είναι ένα δοκιμαστικό μήνυμα από την εφαρμογή «Τα Φυτά μου».",
       "Οι καθημερινές ειδοποιήσεις στις 09:00 το πρωί (ώρα Ελλάδας) έχουν ρυθμιστεί σωστά.",
@@ -228,7 +246,7 @@ export function buildDailyReminderEmail(
             </tr>
             <tr>
               <td style="padding:22px 24px;font-size:15px;line-height:1.6;">
-                <p style="margin:0 0 12px;"><strong>Καλημέρα!</strong> Οι καθημερινές πρωινές ειδοποιήσεις (09:00 ώρα Ελλάδας) λειτουργούν κανονικά.</p>
+                <p style="margin:0 0 12px;"><strong>${greetingHtml}</strong> Οι καθημερινές πρωινές ειδοποιήσεις (09:00 ώρα Ελλάδας) λειτουργούν κανονικά.</p>
                 <p style="margin:0 0 18px;color:#4B5563;">Αυτή τη στιγμή δεν υπάρχει κάποιο φυτό με σειρά για έλεγχο σήμερα. Στην καθημερινή λειτουργία θα λαμβάνεις email <strong>μόνο όταν κάποιο φυτό χρειάζεται έλεγχο ή πότισμα</strong>.</p>
                 <a href="${safeAppUrl}" style="display:inline-block;background:#059669;color:#FFFFFF;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:12px;">Άνοιγμα εφαρμογής</a>
               </td>
@@ -251,7 +269,7 @@ export function buildDailyReminderEmail(
   const subject = isTest ? `[Δοκιμή] ${baseSubject}` : baseSubject;
 
   const textLines = [
-    `Καλημέρα! (${options.dateLabel})`,
+    `${greetingText} (${options.dateLabel})`,
     isTest
       ? "Δοκιμαστική προεπισκόπηση της πρωινής ειδοποίησης:"
       : count === 1
@@ -297,10 +315,10 @@ export function buildDailyReminderEmail(
   textLines.push(`Άνοιγμα εφαρμογής: ${options.appUrl}`);
 
   const introLine = isTest
-    ? "Αυτή είναι μια δοκιμαστική προεπισκόπηση των φυτών που έχουν σειρά σήμερα:"
+    ? `${greetingHtml} Αυτή είναι μια δοκιμαστική προεπισκόπηση των φυτών που έχουν σειρά σήμερα:`
     : count === 1
-      ? "Σήμερα <strong>1 φυτό</strong> έχει σειρά για έλεγχο:"
-      : `Σήμερα <strong>${count} φυτά</strong> έχουν σειρά για έλεγχο:`;
+      ? `${greetingHtml} Σήμερα <strong>1 φυτό</strong> έχει σειρά για έλεγχο:`
+      : `${greetingHtml} Σήμερα <strong>${count} φυτά</strong> έχουν σειρά για έλεγχο:`;
 
   const html = `<!doctype html>
 <html lang="el">
@@ -342,15 +360,19 @@ export function buildDailyReminderEmail(
 
 export function buildPushPayload(
   duePlants: DuePlantReminder[],
-  options: { isTest?: boolean } = {}
+  options: { isTest?: boolean; profileName?: string } = {}
 ): PushNotificationPayload {
   const isTest = Boolean(options.isTest);
-  const prefix = isTest ? "[Δοκιμή] " : "";
+  const cleanName = options.profileName?.trim() || "";
+  const namePrefix = cleanName ? `${cleanName}: ` : "";
+  const prefix = isTest ? `[Δοκιμή] ` : "";
 
   if (duePlants.length === 0) {
     return {
-      title: "Τα Φυτά μου — Δοκιμή ειδοποίησης",
-      body: "Οι καθημερινές ειδοποιήσεις στις 09:00 λειτουργούν κανονικά!",
+      title: `Τα Φυτά μου — Δοκιμή ειδοποίησης`,
+      body: cleanName
+        ? `${cleanName}, οι καθημερινές ειδοποιήσεις στις 09:00 λειτουργούν κανονικά!`
+        : "Οι καθημερινές ειδοποιήσεις στις 09:00 λειτουργούν κανονικά!",
       url: "/",
       tag: "fyta-test-reminder",
     };
@@ -359,7 +381,7 @@ export function buildPushPayload(
   if (duePlants.length === 1) {
     const plant = duePlants[0];
     return {
-      title: `${prefix}Πότισμα σήμερα: ${plant.name}`,
+      title: `${prefix}${namePrefix}Πότισμα σήμερα: ${plant.name}`,
       body: `${plant.checkDepthLabel} · ${plant.waterDisplay}`,
       url: `/plants/${plant.id}`,
       tag: isTest ? "fyta-test-reminder" : "fyta-daily-reminder",
@@ -374,7 +396,7 @@ export function buildPushPayload(
   const suffix = extraCount > 0 ? ` και ${extraCount} ακόμη` : "";
 
   return {
-    title: `${prefix}${duePlants.length} φυτά θέλουν έλεγχο σήμερα`,
+    title: `${prefix}${namePrefix}${duePlants.length} φυτά θέλουν έλεγχο σήμερα`,
     body: `${previewNames}${suffix}`,
     url: "/",
     tag: isTest ? "fyta-test-reminder" : "fyta-daily-reminder",
@@ -466,8 +488,22 @@ export async function sendReminderEmail(params: {
   html: string;
   text: string;
 }): Promise<EmailSendResult> {
+  const recipient = params.to.trim();
+  if (!recipient) {
+    return { ok: false, skipped: true, error: "Δεν έχει οριστεί email παραλήπτη." };
+  }
+
+  if (isGmailConfigured()) {
+    return sendViaGmailSmtp({
+      to: recipient,
+      subject: params.subject,
+      html: params.html,
+      text: params.text,
+    });
+  }
+
   const apiKey = process.env.RESEND_API_KEY?.trim();
-  if (!apiKey || !params.to.trim()) {
+  if (!apiKey) {
     return { ok: false, skipped: true, error: "Λείπει η ρύθμιση αποστολής email." };
   }
 
@@ -483,7 +519,7 @@ export async function sendReminderEmail(params: {
       },
       body: JSON.stringify({
         from,
-        to: [params.to.trim()],
+        to: [recipient],
         subject: params.subject,
         html: params.html,
         text: params.text,

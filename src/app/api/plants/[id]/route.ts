@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { isAuthenticated } from "@/lib/auth";
 import { addDaysToDateString, getAthensToday } from "@/lib/dates";
 import {
   deletePlantPhoto,
@@ -7,6 +6,7 @@ import {
   parseRequestPlantInput,
   uploadPlantPhoto,
 } from "@/lib/plants-server";
+import { resolveAuthenticatedProfile } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
 import { PlantRow } from "@/lib/types";
 import { calculateWateringPlan } from "@/lib/watering";
@@ -21,18 +21,20 @@ export async function GET(_req: Request, context: RouteContext) {
     );
   }
 
-  if (!(await isAuthenticated())) {
+  const supabase = getSupabaseAdmin();
+  const auth = await resolveAuthenticatedProfile(supabase);
+
+  if (!auth.authenticated) {
     return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
   }
 
   const { id } = await context.params;
-  const supabase = getSupabaseAdmin();
+  let query = supabase.from("plants").select("*").eq("id", id);
+  if (auth.schemaReady && auth.profile) {
+    query = query.eq("profile_id", auth.profile.id);
+  }
 
-  const { data, error } = await supabase
-    .from("plants")
-    .select("*")
-    .eq("id", id)
-    .maybeSingle();
+  const { data, error } = await query.maybeSingle();
 
   if (error || !data) {
     return NextResponse.json({ error: "Το φυτό δεν βρέθηκε." }, { status: 404 });
@@ -50,18 +52,20 @@ export async function PATCH(req: Request, context: RouteContext) {
     );
   }
 
-  if (!(await isAuthenticated())) {
+  const supabase = getSupabaseAdmin();
+  const auth = await resolveAuthenticatedProfile(supabase);
+
+  if (!auth.authenticated) {
     return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
   }
 
   const { id } = await context.params;
-  const supabase = getSupabaseAdmin();
+  let fetchQuery = supabase.from("plants").select("*").eq("id", id);
+  if (auth.schemaReady && auth.profile) {
+    fetchQuery = fetchQuery.eq("profile_id", auth.profile.id);
+  }
 
-  const { data: existingData, error: fetchError } = await supabase
-    .from("plants")
-    .select("*")
-    .eq("id", id)
-    .maybeSingle();
+  const { data: existingData, error: fetchError } = await fetchQuery.maybeSingle();
 
   if (fetchError || !existingData) {
     return NextResponse.json({ error: "Το φυτό δεν βρέθηκε." }, { status: 404 });
@@ -120,7 +124,7 @@ export async function PATCH(req: Request, context: RouteContext) {
       nextCheckDate = candidate < today ? today : candidate;
     }
 
-    const { data: updatedData, error: updateError } = await supabase
+    let updateQuery = supabase
       .from("plants")
       .update({
         name: payload.name,
@@ -135,7 +139,13 @@ export async function PATCH(req: Request, context: RouteContext) {
         next_check_date: nextCheckDate,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", id)
+      .eq("id", id);
+
+    if (auth.schemaReady && auth.profile) {
+      updateQuery = updateQuery.eq("profile_id", auth.profile.id);
+    }
+
+    const { data: updatedData, error: updateError } = await updateQuery
       .select("*")
       .single();
 
@@ -170,24 +180,31 @@ export async function DELETE(_req: Request, context: RouteContext) {
     );
   }
 
-  if (!(await isAuthenticated())) {
+  const supabase = getSupabaseAdmin();
+  const auth = await resolveAuthenticatedProfile(supabase);
+
+  if (!auth.authenticated) {
     return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
   }
 
   const { id } = await context.params;
-  const supabase = getSupabaseAdmin();
+  let fetchQuery = supabase.from("plants").select("id, photo_path").eq("id", id);
+  if (auth.schemaReady && auth.profile) {
+    fetchQuery = fetchQuery.eq("profile_id", auth.profile.id);
+  }
 
-  const { data: existingData, error: fetchError } = await supabase
-    .from("plants")
-    .select("id, photo_path")
-    .eq("id", id)
-    .maybeSingle();
+  const { data: existingData, error: fetchError } = await fetchQuery.maybeSingle();
 
   if (fetchError || !existingData) {
     return NextResponse.json({ error: "Το φυτό δεν βρέθηκε." }, { status: 404 });
   }
 
-  const { error: deleteError } = await supabase.from("plants").delete().eq("id", id);
+  let deleteQuery = supabase.from("plants").delete().eq("id", id);
+  if (auth.schemaReady && auth.profile) {
+    deleteQuery = deleteQuery.eq("profile_id", auth.profile.id);
+  }
+
+  const { error: deleteError } = await deleteQuery;
   if (deleteError) {
     return NextResponse.json(
       { error: "Δεν ήταν δυνατή η διαγραφή του φυτού." },

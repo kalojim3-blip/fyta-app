@@ -1,12 +1,17 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { MAX_PROFILES, ProfileLoginOption, PublicProfile } from "@/lib/types";
 
 interface AuthStatus {
   loading: boolean;
   configured: boolean;
+  schemaReady: boolean;
   hasPin: boolean;
   authenticated: boolean;
+  maxProfiles: number;
+  profiles: ProfileLoginOption[];
+  currentProfile: PublicProfile | null;
 }
 
 interface AppContextValue {
@@ -24,8 +29,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [auth, setAuth] = useState<AuthStatus>({
     loading: true,
     configured: true,
+    schemaReady: false,
     hasPin: false,
     authenticated: false,
+    maxProfiles: MAX_PROFILES,
+    profiles: [],
+    currentProfile: null,
   });
   const [dueCount, setDueCount] = useState(0);
 
@@ -49,14 +58,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch("/api/auth/status", { cache: "no-store" });
       const data = (await res.json()) as {
         configured?: boolean;
+        schemaReady?: boolean;
         hasPin?: boolean;
         authenticated?: boolean;
+        maxProfiles?: number;
+        profiles?: ProfileLoginOption[];
+        currentProfile?: PublicProfile | null;
       };
       const nextAuth: AuthStatus = {
         loading: false,
         configured: Boolean(data.configured),
+        schemaReady: Boolean(data.schemaReady),
         hasPin: Boolean(data.hasPin),
         authenticated: Boolean(data.authenticated),
+        maxProfiles: data.maxProfiles ?? MAX_PROFILES,
+        profiles: Array.isArray(data.profiles) ? data.profiles : [],
+        currentProfile: data.currentProfile ?? null,
       };
       setAuth(nextAuth);
       if (nextAuth.authenticated) {
@@ -66,8 +83,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setAuth({
         loading: false,
         configured: false,
+        schemaReady: false,
         hasPin: false,
         authenticated: false,
+        maxProfiles: MAX_PROFILES,
+        profiles: [],
+        currentProfile: null,
       });
     }
   }, [refreshDueCount]);

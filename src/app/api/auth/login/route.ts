@@ -8,6 +8,7 @@ import {
   recordFailedLogin,
   verifyPin,
 } from "@/lib/auth";
+import { loadProfilesState } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
 
 export async function POST(req: Request) {
@@ -18,20 +19,26 @@ export async function POST(req: Request) {
     );
   }
 
-  const rateKey = req.headers.get("x-forwarded-for") || "local-user";
-  const rate = checkLoginRateLimit(rateKey);
-  if (!rate.allowed) {
-    return NextResponse.json(
-      {
-        error: `Πολλές λανθασμένες προσπάθειες. Δοκιμάστε ξανά σε ${rate.retryAfterSeconds} δευτερόλεπτα.`,
-      },
-      { status: 429 }
-    );
-  }
-
   try {
-    const body = (await req.json().catch(() => ({}))) as { pin?: string };
+    const body = (await req.json().catch(() => ({}))) as {
+      pin?: string;
+      profileId?: string;
+    };
     const pin = typeof body.pin === "string" ? body.pin.trim() : "";
+    const profileId =
+      typeof body.profileId === "string" ? body.profileId.trim() : "";
+
+    const baseIp = req.headers.get("x-forwarded-for") || "local-user";
+    const rateKey = `${baseIp}:${profileId || "default"}`;
+    const rate = checkLoginRateLimit(rateKey);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        {
+          error: `Πολλές λανθασμένες προσπάθειες. Δοκιμάστε ξανά σε ${rate.retryAfterSeconds} δευτερόλεπτα.`,
+        },
+        { status: 429 }
+      );
+    }
 
     if (!isValidPinFormat(pin)) {
       return NextResponse.json(
@@ -41,6 +48,43 @@ export async function POST(req: Request) {
     }
 
     const supabase = getSupabaseAdmin();
+    const state = await loadProfilesState(supabase);
+
+    if (state.schemaReady) {
+      if (state.profiles.length === 0) {
+        return NextResponse.json(
+          { error: "Δεν έχει οριστεί ακόμη κωδικός PIN." },
+          { status: 404 }
+        );
+      }
+
+      const target = profileId
+        ? state.profiles.find((p) => p.id === profileId)
+        : state.profiles.find((p) => p.is_owner) ?? state.profiles[0];
+
+      if (!target) {
+        return NextResponse.json(
+          { error: "Το επιλεγμένο προφίλ δεν βρέθηκε." },
+          { status: 404 }
+        );
+      }
+
+      if (!verifyPin(pin, target.pin_hash)) {
+        recordFailedLogin(rateKey);
+        return NextResponse.json(
+          { error: "Λάθος κωδικός PIN. Δοκιμάστε ξανά." },
+          { status: 401 }
+        );
+      }
+
+      clearFailedLogins(rateKey);
+      const token = createSessionToken(undefined, target.id);
+      const res = NextResponse.json({ ok: true, profileId: target.id });
+      res.cookies.set({ ...getSessionCookieOptions(), value: token });
+      return res;
+    }
+
+    // Legacy fallback
     const { data, error } = await supabase
       .from("app_settings")
       .select("pin_hash")

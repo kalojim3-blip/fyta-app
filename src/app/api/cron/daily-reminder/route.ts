@@ -16,6 +16,7 @@ import {
   shouldRunDailyCron,
   verifyCronAuthorization,
 } from "@/lib/notifications";
+import { loadProfilesState, resolveProfileEmail } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
 import { PlantRow } from "@/lib/types";
 
@@ -43,6 +44,156 @@ export async function GET(req: NextRequest) {
   const athensHour = getAthensHour(now);
   const supabase = getSupabaseAdmin();
 
+  const profilesState = await loadProfilesState(supabase);
+
+  if (profilesState.schemaReady && profilesState.profiles.length > 0) {
+    const { data: plantsData, error: plantsError } = await supabase
+      .from("plants")
+      .select("*")
+      .order("next_check_date", { ascending: true });
+
+    if (plantsError) {
+      return NextResponse.json(
+        { error: "Αδυναμία ανάγνωσης φυτών από τη βάση δεδομένων." },
+        { status: 500 }
+      );
+    }
+
+    const allPlants = (plantsData ?? []) as PlantRow[];
+    const plantsByProfile = new Map<string, PlantRow[]>();
+    const ownerProfile =
+      profilesState.profiles.find((p) => p.is_owner) ?? profilesState.profiles[0];
+
+    for (const plant of allPlants) {
+      const pid = plant.profile_id || ownerProfile.id;
+      const list = plantsByProfile.get(pid) ?? [];
+      list.push(plant);
+      plantsByProfile.set(pid, list);
+    }
+
+    const emailConfigured = isEmailNotificationsConfigured();
+    const pushConfigured = isPushNotificationsConfigured();
+    const appUrl = getAppBaseUrl();
+    const dateLabel = formatGreekDate(todayYmd);
+
+    const results: Array<{
+      profileId: string;
+      status: string;
+      dueCount: number;
+      emailSent: boolean;
+      pushSent: number;
+    }> = [];
+
+    for (const profile of profilesState.profiles) {
+      const decision = shouldRunDailyCron({
+        slot,
+        athensHour,
+        todayYmd,
+        lastSentDate: profile.last_reminder_sent_date,
+        force,
+      });
+
+      if (!decision.run) {
+        results.push({
+          profileId: profile.id,
+          status: `skipped:${decision.reason}`,
+          dueCount: 0,
+          emailSent: false,
+          pushSent: 0,
+        });
+        continue;
+      }
+
+      const profilePlants = plantsByProfile.get(profile.id) ?? [];
+      const duePlants = buildDuePlantReminders(profilePlants, now);
+
+      if (duePlants.length === 0) {
+        await supabase
+          .from("profiles")
+          .update({
+            last_reminder_sent_date: todayYmd,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", profile.id);
+
+        results.push({
+          profileId: profile.id,
+          status: "quiet",
+          dueCount: 0,
+          emailSent: false,
+          pushSent: 0,
+        });
+        continue;
+      }
+
+      const targetEmail = resolveProfileEmail(profile);
+      let emailOk = false;
+      if (emailConfigured && targetEmail) {
+        const emailContent = buildDailyReminderEmail(duePlants, {
+          appUrl,
+          dateLabel,
+          profileName: profile.name,
+        });
+        const emailRes = await sendReminderEmail({
+          to: targetEmail,
+          ...emailContent,
+        });
+        emailOk = emailRes.ok;
+      }
+
+      const subscriptions = sanitizePushSubscriptionsList(profile.push_subscriptions);
+      let pushSent = 0;
+      if (pushConfigured && subscriptions.length > 0) {
+        const pushPayload = buildPushPayload(duePlants, {
+          profileName: profile.name,
+        });
+        const pushRes = await sendPushNotifications(subscriptions, pushPayload);
+        pushSent = pushRes.sentCount;
+
+        if (pushRes.expiredEndpoints.length > 0) {
+          const cleaned = removePushSubscriptionsByEndpoint(
+            subscriptions,
+            pushRes.expiredEndpoints
+          );
+          await supabase
+            .from("profiles")
+            .update({
+              push_subscriptions: cleaned,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", profile.id);
+        }
+      }
+
+      const anyDelivered = emailOk || pushSent > 0;
+      if (anyDelivered) {
+        await supabase
+          .from("profiles")
+          .update({
+            last_reminder_sent_date: todayYmd,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", profile.id);
+      }
+
+      results.push({
+        profileId: profile.id,
+        status: anyDelivered ? "sent" : "no_channel_or_failed",
+        dueCount: duePlants.length,
+        emailSent: emailOk,
+        pushSent,
+      });
+    }
+
+    return NextResponse.json({
+      ok: true,
+      today: todayYmd,
+      profilesChecked: results.length,
+      results,
+    });
+  }
+
+  // Legacy fallback πριν τρέξει το SQL migration για profiles
   let schemaHasColumns = true;
   let lastSentDate: string | null = null;
   let subscriptions = [] as ReturnType<typeof sanitizePushSubscriptionsList>;
@@ -130,7 +281,7 @@ export async function GET(req: NextRequest) {
     ok: false,
     skipped: true,
   };
-  if (emailConfigured) {
+  if (emailConfigured && getNotificationEmail()) {
     const emailContent = buildDailyReminderEmail(duePlants, {
       appUrl: getAppBaseUrl(),
       dateLabel: formatGreekDate(todayYmd),

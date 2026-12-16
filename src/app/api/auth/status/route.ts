@@ -1,18 +1,57 @@
 import { NextResponse } from "next/server";
-import { isAuthenticated } from "@/lib/auth";
+import { getSessionInfo, isAuthenticated } from "@/lib/auth";
+import {
+  loadProfilesState,
+  toLoginOption,
+  toPublicProfile,
+} from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
+import { MAX_PROFILES } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   if (!isSupabaseConfigured()) {
     return NextResponse.json({
       configured: false,
+      schemaReady: false,
       hasPin: false,
       authenticated: false,
+      maxProfiles: MAX_PROFILES,
+      profiles: [],
+      currentProfile: null,
     });
   }
 
   try {
     const supabase = getSupabaseAdmin();
+    const state = await loadProfilesState(supabase);
+
+    if (state.schemaReady) {
+      const hasPin = state.profiles.length > 0;
+      const session = await getSessionInfo();
+      let currentProfile = null;
+      if (hasPin && session.authenticated) {
+        const matched = session.profileId
+          ? state.profiles.find((p) => p.id === session.profileId) ?? null
+          : state.profiles.find((p) => p.is_owner) ?? state.profiles[0] ?? null;
+        if (matched) {
+          currentProfile = toPublicProfile(matched);
+        }
+      }
+
+      return NextResponse.json({
+        configured: true,
+        schemaReady: true,
+        hasPin,
+        authenticated: Boolean(currentProfile),
+        maxProfiles: MAX_PROFILES,
+        profiles: state.profiles.map(toLoginOption),
+        currentProfile,
+      });
+    }
+
+    // Fallback πριν εκτελεστεί η ενημέρωση βάσης για προφίλ
     const { data, error } = await supabase
       .from("app_settings")
       .select("id")
@@ -23,8 +62,12 @@ export async function GET() {
       return NextResponse.json(
         {
           configured: false,
+          schemaReady: false,
           hasPin: false,
           authenticated: false,
+          maxProfiles: MAX_PROFILES,
+          profiles: [],
+          currentProfile: null,
           error: "Η βάση δεδομένων δεν έχει αρχικοποιηθεί ακόμη.",
         },
         { status: 200 }
@@ -36,14 +79,22 @@ export async function GET() {
 
     return NextResponse.json({
       configured: true,
+      schemaReady: false,
       hasPin,
       authenticated,
+      maxProfiles: MAX_PROFILES,
+      profiles: [],
+      currentProfile: null,
     });
   } catch {
     return NextResponse.json({
       configured: false,
+      schemaReady: false,
       hasPin: false,
       authenticated: false,
+      maxProfiles: MAX_PROFILES,
+      profiles: [],
+      currentProfile: null,
     });
   }
 }

@@ -1,10 +1,6 @@
 import { NextResponse } from "next/server";
-import {
-  hashPin,
-  isAuthenticated,
-  isValidPinFormat,
-  verifyPin,
-} from "@/lib/auth";
+import { hashPin, isValidPinFormat, verifyPin } from "@/lib/auth";
+import { resolveAuthenticatedProfile } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
 
 export async function POST(req: Request) {
@@ -15,7 +11,10 @@ export async function POST(req: Request) {
     );
   }
 
-  if (!(await isAuthenticated())) {
+  const supabase = getSupabaseAdmin();
+  const auth = await resolveAuthenticatedProfile(supabase);
+
+  if (!auth.authenticated) {
     return NextResponse.json(
       { error: "Απαιτείται είσοδος με PIN." },
       { status: 401 }
@@ -39,7 +38,39 @@ export async function POST(req: Request) {
       );
     }
 
-    const supabase = getSupabaseAdmin();
+    if (auth.schemaReady && auth.profile) {
+      if (!verifyPin(currentPin, auth.profile.pin_hash)) {
+        return NextResponse.json(
+          { error: "Ο τρέχων κωδικός PIN είναι λάθος." },
+          { status: 401 }
+        );
+      }
+
+      const nextHash = hashPin(newPin);
+      const nowIso = new Date().toISOString();
+      const { error: updateError } = await supabase
+        .from("profiles")
+        .update({ pin_hash: nextHash, updated_at: nowIso })
+        .eq("id", auth.profile.id);
+
+      if (updateError) {
+        return NextResponse.json(
+          { error: "Αποτυχία ενημέρωσης του κωδικού PIN." },
+          { status: 500 }
+        );
+      }
+
+      if (auth.profile.is_owner) {
+        await supabase
+          .from("app_settings")
+          .update({ pin_hash: nextHash, updated_at: nowIso })
+          .eq("id", 1);
+      }
+
+      return NextResponse.json({ ok: true });
+    }
+
+    // Legacy fallback
     const { data, error } = await supabase
       .from("app_settings")
       .select("pin_hash")

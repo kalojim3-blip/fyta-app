@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   createSessionToken,
   hashPin,
+  isValidEmail,
   isValidPinFormat,
+  isValidProfileName,
+  parseSessionToken,
   verifyPin,
   verifySessionToken,
 } from "../auth";
@@ -14,6 +17,18 @@ describe("auth utilities", () => {
     expect(isValidPinFormat("123")).toBe(false);
     expect(isValidPinFormat("12345")).toBe(false);
     expect(isValidPinFormat("12ab")).toBe(false);
+  });
+
+  it("validates profile names and emails", () => {
+    expect(isValidProfileName("Δημήτρης")).toBe(true);
+    expect(isValidProfileName("   ")).toBe(false);
+    expect(isValidProfileName("α".repeat(41))).toBe(false);
+
+    expect(isValidEmail("user@gmail.com")).toBe(true);
+    expect(isValidEmail("name.surname+fyta@example.gr")).toBe(true);
+    expect(isValidEmail("not-an-email")).toBe(false);
+    expect(isValidEmail("user@domain")).toBe(false);
+    expect(isValidEmail("")).toBe(false);
   });
 
   it("hashes and verifies PINs with unique salts", () => {
@@ -32,10 +47,21 @@ describe("auth utilities", () => {
     const token = createSessionToken(secret);
 
     expect(verifySessionToken(token, secret)).toBe(true);
+    expect(parseSessionToken(token, secret)).toEqual({
+      valid: true,
+      profileId: null,
+    });
     expect(verifySessionToken(token, "wrong-secret")).toBe(false);
 
+    const tokenWithProfile = createSessionToken(secret, "profile-uuid-123");
+    expect(parseSessionToken(tokenWithProfile, secret)).toEqual({
+      valid: true,
+      profileId: "profile-uuid-123",
+    });
+
     const [payload, sig] = token.split(".");
-    const tampered = `${payload}.${sig.slice(0, -1)}A`;
+    const replacementChar = sig.slice(-1) === "A" ? "B" : "A";
+    const tampered = `${payload}.${sig.slice(0, -1)}${replacementChar}`;
     expect(verifySessionToken(tampered, secret)).toBe(false);
     expect(verifySessionToken("", secret)).toBe(false);
   });

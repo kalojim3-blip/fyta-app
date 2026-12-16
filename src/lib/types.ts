@@ -1,3 +1,80 @@
+export const MAX_PROFILES = 5;
+
+export type ProfileAvatarColor = "emerald" | "amber" | "violet" | "sky" | "rose";
+
+export const PROFILE_AVATAR_OPTIONS: ReadonlyArray<{
+  value: ProfileAvatarColor;
+  label: string;
+  gradient: string;
+  badgeBg: string;
+  badgeText: string;
+}> = [
+  {
+    value: "emerald",
+    label: "Σμαραγδί",
+    gradient: "from-[#059669] to-[#0D9488]",
+    badgeBg: "bg-[#E6F7F1]",
+    badgeText: "text-[#065F46]",
+  },
+  {
+    value: "amber",
+    label: "Κεχριμπαρί",
+    gradient: "from-[#EA580C] to-[#D97706]",
+    badgeBg: "bg-amber-50",
+    badgeText: "text-amber-800",
+  },
+  {
+    value: "violet",
+    label: "Βιολετί",
+    gradient: "from-[#6D28D9] to-[#4F46E5]",
+    badgeBg: "bg-violet-50",
+    badgeText: "text-violet-800",
+  },
+  {
+    value: "sky",
+    label: "Γαλάζιο",
+    gradient: "from-[#0284C7] to-[#2563EB]",
+    badgeBg: "bg-sky-50",
+    badgeText: "text-sky-800",
+  },
+  {
+    value: "rose",
+    label: "Τριανταφυλλί",
+    gradient: "from-[#BE185D] to-[#E11D48]",
+    badgeBg: "bg-rose-50",
+    badgeText: "text-rose-800",
+  },
+];
+
+export interface ProfileRow {
+  id: string;
+  name: string;
+  pin_hash: string;
+  email: string | null;
+  avatar_color: ProfileAvatarColor;
+  is_owner: boolean;
+  push_subscriptions: unknown;
+  last_reminder_sent_date: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProfileLoginOption {
+  id: string;
+  name: string;
+  avatar_color: ProfileAvatarColor;
+  is_owner: boolean;
+}
+
+export interface PublicProfile {
+  id: string;
+  name: string;
+  email: string;
+  avatar_color: ProfileAvatarColor;
+  is_owner: boolean;
+  created_at?: string;
+}
+
 export type PotSize = "xs" | "sm" | "md" | "lg" | "xl";
 
 export type PotMaterial = "plastic" | "terracotta" | "ceramic";
@@ -48,6 +125,7 @@ export interface PlantAnalysisResult {
 
 export interface PlantRow {
   id: string;
+  profile_id?: string | null;
   name: string;
   notes: string | null;
   photo_path: string | null;

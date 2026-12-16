@@ -8,6 +8,17 @@ export function isValidPinFormat(pin: string): boolean {
   return /^\d{4}$/.test(pin);
 }
 
+export function isValidProfileName(name: string): boolean {
+  const trimmed = name.trim();
+  return trimmed.length >= 1 && trimmed.length <= 40;
+}
+
+export function isValidEmail(email: string): boolean {
+  const trimmed = email.trim();
+  if (trimmed.length === 0 || trimmed.length > 160) return false;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed);
+}
+
 export function hashPin(pin: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
   const derived = crypto.scryptSync(pin, salt, 64).toString("hex");
@@ -36,12 +47,21 @@ function getSessionSecret(): string {
   return crypto.createHash("sha256").update(`fyta:${fallbackSeed}`).digest("hex");
 }
 
-export function createSessionToken(secret: string = getSessionSecret()): string {
+export function createSessionToken(
+  secret: string = getSessionSecret(),
+  profileId?: string
+): string {
   const issuedAt = Date.now();
   const expiresAt = issuedAt + SESSION_MAX_AGE_SECONDS * 1000;
   const nonce = crypto.randomBytes(8).toString("hex");
   const payload = Buffer.from(
-    JSON.stringify({ v: 1, iat: issuedAt, exp: expiresAt, n: nonce }),
+    JSON.stringify({
+      v: 2,
+      pid: profileId ?? null,
+      iat: issuedAt,
+      exp: expiresAt,
+      n: nonce,
+    }),
     "utf8"
   ).toString("base64url");
 
@@ -53,15 +73,21 @@ export function createSessionToken(secret: string = getSessionSecret()): string 
   return `${payload}.${sig}`;
 }
 
-export function verifySessionToken(
+export function parseSessionToken(
   token: string,
   secret: string = getSessionSecret()
-): boolean {
-  if (!token || !token.includes(".")) return false;
+): { valid: boolean; profileId: string | null } {
+  if (!token || !token.includes(".")) {
+    return { valid: false, profileId: null };
+  }
   const parts = token.split(".");
-  if (parts.length !== 2) return false;
+  if (parts.length !== 2) {
+    return { valid: false, profileId: null };
+  }
   const [payload, providedSig] = parts;
-  if (!payload || !providedSig) return false;
+  if (!payload || !providedSig) {
+    return { valid: false, profileId: null };
+  }
 
   const expectedSig = crypto
     .createHmac("sha256", secret)
@@ -70,25 +96,51 @@ export function verifySessionToken(
 
   const providedBuf = Buffer.from(providedSig, "utf8");
   const expectedBuf = Buffer.from(expectedSig, "utf8");
-  if (providedBuf.length !== expectedBuf.length) return false;
-  if (!crypto.timingSafeEqual(providedBuf, expectedBuf)) return false;
+  if (providedBuf.length !== expectedBuf.length) {
+    return { valid: false, profileId: null };
+  }
+  if (!crypto.timingSafeEqual(providedBuf, expectedBuf)) {
+    return { valid: false, profileId: null };
+  }
 
   try {
     const decoded = JSON.parse(
       Buffer.from(payload, "base64url").toString("utf8")
-    ) as { exp?: number };
-    if (typeof decoded.exp !== "number") return false;
-    return decoded.exp > Date.now();
+    ) as { exp?: number; pid?: unknown };
+    if (typeof decoded.exp !== "number" || decoded.exp <= Date.now()) {
+      return { valid: false, profileId: null };
+    }
+    const profileId =
+      typeof decoded.pid === "string" && decoded.pid.trim().length > 0
+        ? decoded.pid.trim()
+        : null;
+    return { valid: true, profileId };
   } catch {
-    return false;
+    return { valid: false, profileId: null };
   }
 }
 
-export async function isAuthenticated(): Promise<boolean> {
+export function verifySessionToken(
+  token: string,
+  secret: string = getSessionSecret()
+): boolean {
+  return parseSessionToken(token, secret).valid;
+}
+
+export async function getSessionInfo(): Promise<{
+  authenticated: boolean;
+  profileId: string | null;
+}> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  if (!token) return false;
-  return verifySessionToken(token);
+  if (!token) return { authenticated: false, profileId: null };
+  const parsed = parseSessionToken(token);
+  return { authenticated: parsed.valid, profileId: parsed.profileId };
+}
+
+export async function isAuthenticated(): Promise<boolean> {
+  const info = await getSessionInfo();
+  return info.authenticated;
 }
 
 export function getSessionCookieOptions() {

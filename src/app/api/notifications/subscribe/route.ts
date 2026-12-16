@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { isAuthenticated } from "@/lib/auth";
 import {
   isMissingColumnError,
   mergePushSubscriptions,
@@ -7,6 +6,7 @@ import {
   sanitizePushSubscription,
   sanitizePushSubscriptionsList,
 } from "@/lib/notifications";
+import { resolveAuthenticatedProfile } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
 
 export const runtime = "nodejs";
@@ -20,7 +20,10 @@ export async function POST(req: Request) {
     );
   }
 
-  if (!(await isAuthenticated())) {
+  const supabase = getSupabaseAdmin();
+  const auth = await resolveAuthenticatedProfile(supabase);
+
+  if (!auth.authenticated) {
     return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
   }
 
@@ -33,7 +36,49 @@ export async function POST(req: Request) {
     );
   }
 
-  const supabase = getSupabaseAdmin();
+  if (auth.schemaReady && auth.profile) {
+    const nowIso = new Date().toISOString();
+
+    // Αφαιρούμε το ίδιο endpoint συσκευής από τυχόν άλλο προφίλ
+    for (const other of auth.profiles) {
+      if (other.id === auth.profile.id) continue;
+      const otherSubs = sanitizePushSubscriptionsList(other.push_subscriptions);
+      const filtered = removePushSubscriptionsByEndpoint(otherSubs, [
+        subscription.endpoint,
+      ]);
+      if (filtered.length !== otherSubs.length) {
+        await supabase
+          .from("profiles")
+          .update({ push_subscriptions: filtered, updated_at: nowIso })
+          .eq("id", other.id);
+      }
+    }
+
+    const current = sanitizePushSubscriptionsList(auth.profile.push_subscriptions);
+    const nextList = mergePushSubscriptions(current, subscription);
+
+    const { error: updateError } = await supabase
+      .from("profiles")
+      .update({
+        push_subscriptions: nextList,
+        updated_at: nowIso,
+      })
+      .eq("id", auth.profile.id);
+
+    if (updateError) {
+      return NextResponse.json(
+        { error: "Αδυναμία ενημέρωσης ειδοποιήσεων συσκευής." },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({
+      ok: true,
+      pushSubscriptionCount: nextList.length,
+    });
+  }
+
+  // Legacy fallback
   const { data, error } = await supabase
     .from("app_settings")
     .select("push_subscriptions")
@@ -88,14 +133,44 @@ export async function DELETE(req: Request) {
     );
   }
 
-  if (!(await isAuthenticated())) {
+  const supabase = getSupabaseAdmin();
+  const auth = await resolveAuthenticatedProfile(supabase);
+
+  if (!auth.authenticated) {
     return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
   }
 
   const body = (await req.json().catch(() => ({}))) as { endpoint?: unknown };
   const endpoint = typeof body?.endpoint === "string" ? body.endpoint.trim() : "";
 
-  const supabase = getSupabaseAdmin();
+  if (auth.schemaReady && auth.profile) {
+    const current = sanitizePushSubscriptionsList(auth.profile.push_subscriptions);
+    const nextList = endpoint
+      ? removePushSubscriptionsByEndpoint(current, [endpoint])
+      : [];
+
+    const { error: updateError } = await supabase
+      .from("profiles")
+      .update({
+        push_subscriptions: nextList,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", auth.profile.id);
+
+    if (updateError) {
+      return NextResponse.json(
+        { error: "Αδυναμία ενημέρωσης ειδοποιήσεων συσκευής." },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({
+      ok: true,
+      pushSubscriptionCount: nextList.length,
+    });
+  }
+
+  // Legacy fallback
   const { data, error } = await supabase
     .from("app_settings")
     .select("push_subscriptions")

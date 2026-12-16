@@ -19,7 +19,7 @@ import { formatGreekDate } from "@/lib/dates";
 import { LOCATION_LABELS, PlantWithMeta } from "@/lib/types";
 
 export default function TodayPage() {
-  const { setDueCount } = useAppContext();
+  const { auth, setDueCount } = useAppContext();
   const [plants, setPlants] = useState<PlantWithMeta[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -108,12 +108,25 @@ export default function TodayPage() {
             <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight">
               Τα Φυτά μου
             </h1>
-            {seasonLabel && (
-              <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-semibold text-white backdrop-blur-md">
-                <SunSnow className="h-3.5 w-3.5" />
-                <span>Εποχή: {seasonLabel}</span>
-              </div>
-            )}
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {auth.currentProfile && (
+                <Link
+                  href="/settings"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-semibold text-white backdrop-blur-md transition active:scale-95"
+                >
+                  <span className="flex h-4 w-4 items-center justify-center rounded-full bg-white text-[10px] font-extrabold text-[#065F46]">
+                    {auth.currentProfile.name.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span>{auth.currentProfile.name}</span>
+                </Link>
+              )}
+              {seasonLabel && (
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-semibold text-white backdrop-blur-md">
+                  <SunSnow className="h-3.5 w-3.5" />
+                  <span>Εποχή: {seasonLabel}</span>
+                </div>
+              )}
+            </div>
           </div>
           <Link
             href="/plants/new"

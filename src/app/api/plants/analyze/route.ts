@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { isAuthenticated } from "@/lib/auth";
 import { analyzePlantPhotoWithGemini } from "@/lib/gemini";
-import { isSupabaseConfigured } from "@/lib/supabase-server";
+import { resolveAuthenticatedProfile } from "@/lib/profiles-server";
+import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
 
 export async function POST(req: Request) {
   if (!isSupabaseConfigured()) {
@@ -11,7 +11,10 @@ export async function POST(req: Request) {
     );
   }
 
-  if (!(await isAuthenticated())) {
+  const supabase = getSupabaseAdmin();
+  const auth = await resolveAuthenticatedProfile(supabase);
+
+  if (!auth.authenticated) {
     return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
   }
 

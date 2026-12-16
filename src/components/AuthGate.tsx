@@ -51,11 +51,11 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   }
 
   if (!auth.hasPin) {
-    return <PinScreen mode="setup" onSuccess={refreshAuth} />;
+    return <PinScreen mode="setup" profiles={[]} onSuccess={refreshAuth} />;
   }
 
   if (!auth.authenticated) {
-    return <PinScreen mode="login" onSuccess={refreshAuth} />;
+    return <PinScreen mode="login" profiles={auth.profiles} onSuccess={refreshAuth} />;
   }
 
   const isFullScreenWizard = pathname === "/plants/new";

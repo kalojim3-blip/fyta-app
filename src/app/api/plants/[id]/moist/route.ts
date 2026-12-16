@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { isAuthenticated } from "@/lib/auth";
 import { addDaysToDateString, getAthensToday } from "@/lib/dates";
 import { hydratePlant } from "@/lib/plants-server";
+import { resolveAuthenticatedProfile } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
 import { PlantRow } from "@/lib/types";
 import {
@@ -20,18 +20,20 @@ export async function POST(_req: Request, context: RouteContext) {
     );
   }
 
-  if (!(await isAuthenticated())) {
+  const supabase = getSupabaseAdmin();
+  const auth = await resolveAuthenticatedProfile(supabase);
+
+  if (!auth.authenticated) {
     return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
   }
 
   const { id } = await context.params;
-  const supabase = getSupabaseAdmin();
+  let fetchQuery = supabase.from("plants").select("*").eq("id", id);
+  if (auth.schemaReady && auth.profile) {
+    fetchQuery = fetchQuery.eq("profile_id", auth.profile.id);
+  }
 
-  const { data: existingData, error: fetchError } = await supabase
-    .from("plants")
-    .select("*")
-    .eq("id", id)
-    .maybeSingle();
+  const { data: existingData, error: fetchError } = await fetchQuery.maybeSingle();
 
   if (fetchError || !existingData) {
     return NextResponse.json({ error: "Το φυτό δεν βρέθηκε." }, { status: 404 });

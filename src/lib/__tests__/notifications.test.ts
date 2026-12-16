@@ -113,9 +113,12 @@ describe("due plant reminders & messages", () => {
       appUrl: "https://fyta.example.vercel.app",
       dateLabel: "15 Δεκ 2026",
       isTest: true,
+      profileName: "Μαρία <User>",
     });
     expect(emptyTest.subject).toContain("Δοκιμαστική");
     expect(emptyTest.html).toContain("μόνο όταν κάποιο φυτό χρειάζεται έλεγχο");
+    expect(emptyTest.html).toContain("Καλημέρα, Μαρία &lt;User&gt;!");
+    expect(emptyTest.text).toContain("Καλημέρα, Μαρία <User>!");
 
     const due = buildDuePlantReminders(
       [makePlant({ name: "Φίκος <Test>", next_check_date: "2026-12-14" })],
@@ -136,8 +139,8 @@ describe("due plant reminders & messages", () => {
     expect(buildPushPayload([], { isTest: true }).title).toContain("Δοκιμή");
 
     const one = buildDuePlantReminders([makePlant({ id: "abc", name: "Μονστέρα" })], now);
-    const pOne = buildPushPayload(one);
-    expect(pOne.title).toContain("Μονστέρα");
+    const pOne = buildPushPayload(one, { profileName: "Δημήτρης" });
+    expect(pOne.title).toContain("Δημήτρης: Πότισμα σήμερα: Μονστέρα");
     expect(pOne.url).toBe("/plants/abc");
 
     const four = buildDuePlantReminders(

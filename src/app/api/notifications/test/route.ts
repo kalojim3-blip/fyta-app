@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { isAuthenticated } from "@/lib/auth";
 import { formatGreekDate, getAthensToday } from "@/lib/dates";
 import {
   buildDailyReminderEmail,
@@ -15,6 +14,10 @@ import {
   sendPushNotifications,
   sendReminderEmail,
 } from "@/lib/notifications";
+import {
+  resolveAuthenticatedProfile,
+  resolveProfileEmail,
+} from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
 import { PlantRow } from "@/lib/types";
 
@@ -29,18 +32,26 @@ export async function POST() {
     );
   }
 
-  if (!(await isAuthenticated())) {
+  const supabase = getSupabaseAdmin();
+  const auth = await resolveAuthenticatedProfile(supabase);
+
+  if (!auth.authenticated) {
     return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
   }
 
-  const supabase = getSupabaseAdmin();
   const now = new Date();
   const todayYmd = getAthensToday(now);
 
-  const { data: plantsData, error: plantsError } = await supabase
+  let plantsQuery = supabase
     .from("plants")
     .select("*")
     .order("next_check_date", { ascending: true });
+
+  if (auth.schemaReady && auth.profile) {
+    plantsQuery = plantsQuery.eq("profile_id", auth.profile.id);
+  }
+
+  const { data: plantsData, error: plantsError } = await plantsQuery;
 
   if (plantsError) {
     return NextResponse.json(
@@ -51,62 +62,86 @@ export async function POST() {
 
   const duePlants = buildDuePlantReminders((plantsData ?? []) as PlantRow[], now);
 
+  let targetEmail = getNotificationEmail();
+  let profileName: string | undefined;
   let schemaHasColumns = true;
   let subscriptions = [] as ReturnType<typeof sanitizePushSubscriptionsList>;
 
-  const { data: settingsData, error: settingsError } = await supabase
-    .from("app_settings")
-    .select("push_subscriptions")
-    .eq("id", 1)
-    .maybeSingle();
+  if (auth.schemaReady && auth.profile) {
+    targetEmail = resolveProfileEmail(auth.profile);
+    profileName = auth.profile.name;
+    subscriptions = sanitizePushSubscriptionsList(auth.profile.push_subscriptions);
+  } else {
+    const { data: settingsData, error: settingsError } = await supabase
+      .from("app_settings")
+      .select("push_subscriptions")
+      .eq("id", 1)
+      .maybeSingle();
 
-  if (settingsError) {
-    if (isMissingColumnError(settingsError)) {
-      schemaHasColumns = false;
+    if (settingsError) {
+      if (isMissingColumnError(settingsError)) {
+        schemaHasColumns = false;
+      }
+    } else if (settingsData) {
+      subscriptions = sanitizePushSubscriptionsList(settingsData.push_subscriptions);
     }
-  } else if (settingsData) {
-    subscriptions = sanitizePushSubscriptionsList(settingsData.push_subscriptions);
   }
 
   let emailSent = false;
   let emailError: string | undefined;
 
-  if (isEmailNotificationsConfigured()) {
+  if (isEmailNotificationsConfigured() && targetEmail) {
     const emailContent = buildDailyReminderEmail(duePlants, {
       appUrl: getAppBaseUrl(),
       dateLabel: formatGreekDate(todayYmd),
       isTest: true,
+      profileName,
     });
     const res = await sendReminderEmail({
-      to: getNotificationEmail(),
+      to: targetEmail,
       ...emailContent,
     });
     emailSent = res.ok;
     emailError = res.error;
+  } else if (!targetEmail) {
+    emailError = "Δεν έχει οριστεί email σε αυτό το προφίλ.";
   } else {
-    emailError = "Δεν έχει ρυθμιστεί η αποστολή email.";
+    emailError = "Δεν έχει ρυθμιστεί η αποστολή email (Gmail) στον διακομιστή.";
   }
 
   let pushSent = 0;
   let pushFailed = 0;
   if (isPushNotificationsConfigured() && subscriptions.length > 0) {
-    const pushPayload = buildPushPayload(duePlants, { isTest: true });
+    const pushPayload = buildPushPayload(duePlants, {
+      isTest: true,
+      profileName,
+    });
     const pushRes = await sendPushNotifications(subscriptions, pushPayload);
     pushSent = pushRes.sentCount;
     pushFailed = pushRes.failedCount;
 
-    if (schemaHasColumns && pushRes.expiredEndpoints.length > 0) {
+    if (pushRes.expiredEndpoints.length > 0) {
       const cleaned = removePushSubscriptionsByEndpoint(
         subscriptions,
         pushRes.expiredEndpoints
       );
-      await supabase
-        .from("app_settings")
-        .update({
-          push_subscriptions: cleaned,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", 1);
+      if (auth.schemaReady && auth.profile) {
+        await supabase
+          .from("profiles")
+          .update({
+            push_subscriptions: cleaned,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", auth.profile.id);
+      } else if (schemaHasColumns) {
+        await supabase
+          .from("app_settings")
+          .update({
+            push_subscriptions: cleaned,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", 1);
+      }
     }
   }
 
@@ -115,7 +150,7 @@ export async function POST() {
       {
         error:
           emailError ||
-          "Δεν στάλθηκε δοκιμαστική ειδοποίηση. Ελέγξτε τις ρυθμίσεις email ή ενεργοποιήστε ειδοποιήσεις συσκευής.",
+          "Δεν στάλθηκε δοκιμαστική ειδοποίηση. Ελέγξτε το email σας ή ενεργοποιήστε ειδοποιήσεις συσκευής.",
         emailSent,
         pushSent,
         pushFailed,
