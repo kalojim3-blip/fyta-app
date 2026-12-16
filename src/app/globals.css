@@ -1,21 +1,228 @@
 @import "tailwindcss";
 
-:root {
-  --bg-page: #F4F6F5;
-  --bg-desktop: #E4EBE7;
-  --ink-primary: #13221B;
-  --ink-muted: #52635A;
-  --brand: #059669;
-  --brand-deep: #065F46;
-  --brand-soft: #E6F7F1;
+:root,
+[data-theme="emerald"] {
+  --bg-desktop: #D8EBD3;
+  --bg-page: #FFF8E7;
+  --surface-card: #FFFDF6;
+  --surface-soft: #F7ECCE;
+  --surface-tinted: #E2F5E4;
+  --ink-primary: #1F3322;
+  --ink-secondary: #48614B;
+  --ink-border: #2B4A31;
+  --border-soft: #D7C69C;
+  --shadow-hard: rgba(43, 74, 49, 0.24);
+  --hero-from: #2D8A56;
+  --hero-via: #3FA367;
+  --hero-to: #5EBC7B;
+  --hero-border: #1C5A37;
+  --btn-primary-bg: #349B5F;
+  --btn-primary-to: #27804C;
+  --btn-primary-text: #FFFFFF;
+  --btn-primary-shadow: #1A5633;
+  --btn-primary-border: #1C5A37;
+  --btn-secondary-bg: #FFF3D1;
+  --btn-secondary-border: #C4933B;
+  --btn-secondary-shadow: #D2AD5E;
+  --btn-secondary-text: #3B2D10;
+  --accent-warm: #E86A42;
+  --accent-warm-to: #F4904B;
+  --accent-warm-soft: #FFE4D4;
+  --accent-warm-text: #993014;
+  --accent-water: #258FC7;
+  --accent-water-soft: #DDF3FF;
+  --accent-sun: #F2B738;
+  --accent-leaf: #349B5F;
+  --nav-bg: #FFFBF0;
+  --nav-active-bg: #349B5F;
+  --nav-active-text: #FFFFFF;
+  --nav-active-shadow: #1A5633;
+}
+
+[data-theme="amber"] {
+  --bg-desktop: #E8D0B5;
+  --bg-page: #FDF1DF;
+  --surface-card: #FFF9F0;
+  --surface-soft: #F9E3C2;
+  --surface-tinted: #FFE4CC;
+  --ink-primary: #3A2316;
+  --ink-secondary: #6E4C38;
+  --ink-border: #5C3522;
+  --border-soft: #E0BD95;
+  --shadow-hard: rgba(92, 53, 34, 0.24);
+  --hero-from: #D45534;
+  --hero-via: #E67242;
+  --hero-to: #F39A4A;
+  --hero-border: #8C311A;
+  --btn-primary-bg: #DF643B;
+  --btn-primary-to: #C44C27;
+  --btn-primary-text: #FFFFFF;
+  --btn-primary-shadow: #852C12;
+  --btn-primary-border: #8C311A;
+  --btn-secondary-bg: #FCEBD0;
+  --btn-secondary-border: #C4873D;
+  --btn-secondary-shadow: #D5A668;
+  --btn-secondary-text: #472A14;
+  --accent-warm: #C73728;
+  --accent-warm-to: #E66430;
+  --accent-warm-soft: #FFDDD4;
+  --accent-warm-text: #8A1F16;
+  --accent-water: #2A86B5;
+  --accent-water-soft: #DFF1FA;
+  --accent-sun: #E8A329;
+  --accent-leaf: #4B8C4F;
+  --nav-bg: #FFF6E8;
+  --nav-active-bg: #DF643B;
+  --nav-active-text: #FFFFFF;
+  --nav-active-shadow: #852C12;
+}
+
+[data-theme="sky"] {
+  --bg-desktop: #C6E3F7;
+  --bg-page: #F2FAFF;
+  --surface-card: #FFFFFF;
+  --surface-soft: #E3F2FC;
+  --surface-tinted: #DAF0FC;
+  --ink-primary: #1B3147;
+  --ink-secondary: #46637D;
+  --ink-border: #244C70;
+  --border-soft: #B2D3EB;
+  --shadow-hard: rgba(36, 76, 112, 0.22);
+  --hero-from: #2680C2;
+  --hero-via: #3E9EDB;
+  --hero-to: #6BC3F0;
+  --hero-border: #195887;
+  --btn-primary-bg: #2D8ED0;
+  --btn-primary-to: #2172AF;
+  --btn-primary-text: #FFFFFF;
+  --btn-primary-shadow: #164C78;
+  --btn-primary-border: #195887;
+  --btn-secondary-bg: #FFF5D6;
+  --btn-secondary-border: #D2A036;
+  --btn-secondary-shadow: #DCB762;
+  --btn-secondary-text: #3B2D0C;
+  --accent-warm: #F0674D;
+  --accent-warm-to: #F78B54;
+  --accent-warm-soft: #FFE4DC;
+  --accent-warm-text: #9E2E1A;
+  --accent-water: #1D82C4;
+  --accent-water-soft: #DAF1FF;
+  --accent-sun: #F6C036;
+  --accent-leaf: #38A169;
+  --nav-bg: #FAFDFF;
+  --nav-active-bg: #2D8ED0;
+  --nav-active-text: #FFFFFF;
+  --nav-active-shadow: #164C78;
 }
 
 html,
 body {
   background-color: var(--bg-desktop);
   color: var(--ink-primary);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: "Ubuntu", ui-rounded, system-ui, -apple-system, sans-serif;
   -webkit-tap-highlight-color: transparent;
+}
+
+.font-display,
+h1,
+h2,
+h3 {
+  font-family: "Playpen Sans", "Ubuntu", ui-rounded, system-ui, sans-serif;
+}
+
+.ghibli-card {
+  background-color: var(--surface-card);
+  border: 2px solid color-mix(in srgb, var(--ink-border) 28%, transparent);
+  border-radius: 1.5rem;
+  box-shadow: 0 4px 0 var(--shadow-hard), 0 8px 20px -10px var(--shadow-hard);
+}
+
+.ghibli-card-strong {
+  background-color: var(--surface-card);
+  border: 2px solid var(--ink-border);
+  border-radius: 1.5rem;
+  box-shadow: 0 4px 0 var(--shadow-hard);
+}
+
+.ghibli-soft-box {
+  background-color: var(--surface-soft);
+  border: 1.5px solid var(--border-soft);
+  border-radius: 1.15rem;
+}
+
+.ghibli-hero {
+  background: linear-gradient(
+    135deg,
+    var(--hero-from) 0%,
+    var(--hero-via) 52%,
+    var(--hero-to) 100%
+  );
+  border: 2px solid var(--hero-border);
+  border-radius: 1.75rem;
+  color: #FFFFFF;
+  box-shadow: 0 5px 0 var(--shadow-hard), 0 12px 24px -10px var(--shadow-hard);
+}
+
+.ghibli-btn-primary {
+  background: linear-gradient(
+    180deg,
+    var(--btn-primary-bg) 0%,
+    var(--btn-primary-to) 100%
+  );
+  color: var(--btn-primary-text);
+  border: 2px solid var(--btn-primary-border);
+  box-shadow: 0 4px 0 var(--btn-primary-shadow);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ghibli-btn-primary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--btn-primary-shadow);
+}
+
+.ghibli-btn-secondary {
+  background-color: var(--btn-secondary-bg);
+  color: var(--btn-secondary-text);
+  border: 2px solid var(--btn-secondary-border);
+  box-shadow: 0 4px 0 var(--btn-secondary-shadow);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ghibli-btn-secondary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--btn-secondary-shadow);
+}
+
+.ghibli-btn-surface {
+  background-color: var(--surface-card);
+  color: var(--ink-primary);
+  border: 2px solid color-mix(in srgb, var(--ink-border) 35%, transparent);
+  box-shadow: 0 3px 0 var(--shadow-hard);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ghibli-btn-surface:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--shadow-hard);
+}
+
+.ghibli-input {
+  background-color: var(--surface-soft);
+  border: 2px solid var(--border-soft);
+  color: var(--ink-primary);
+  border-radius: 1rem;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.ghibli-input::placeholder {
+  color: var(--ink-secondary);
+  opacity: 0.72;
+}
+
+.ghibli-input:focus {
+  background-color: var(--surface-card);
+  border-color: var(--btn-primary-bg);
+  outline: none;
 }
 
 @keyframes shake {
@@ -70,6 +277,15 @@ body {
   }
 }
 
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
 .animate-shake {
   animation: shake 0.35s ease-in-out;
 }
@@ -90,12 +306,17 @@ body {
   animation: cardPop 0.3s cubic-bezier(0.22, 1.15, 0.36, 1) both;
 }
 
+.animate-float-slow {
+  animation: floatSlow 4s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-shake,
   .animate-wrapped-next,
   .animate-wrapped-prev,
   .animate-scan-beam,
-  .animate-card-pop {
+  .animate-card-pop,
+  .animate-float-slow {
     animation: none;
   }
 }

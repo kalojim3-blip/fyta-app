@@ -2,23 +2,15 @@ import { SupabaseClient } from "@supabase/supabase-js";
 import { getSessionInfo } from "./auth";
 import { getNotificationEmail } from "./notifications";
 import {
-  PROFILE_AVATAR_OPTIONS,
   ProfileAvatarColor,
   ProfileLoginOption,
   ProfileRow,
   PublicProfile,
+  resolveProfileTheme,
 } from "./types";
 
-const VALID_AVATAR_COLORS = new Set<ProfileAvatarColor>(
-  PROFILE_AVATAR_OPTIONS.map((o) => o.value)
-);
-
 export function normalizeAvatarColor(raw: unknown): ProfileAvatarColor {
-  if (typeof raw === "string") {
-    const val = raw.trim().toLowerCase() as ProfileAvatarColor;
-    if (VALID_AVATAR_COLORS.has(val)) return val;
-  }
-  return "emerald";
+  return resolveProfileTheme(raw);
 }
 
 export function isMissingProfilesSchemaError(

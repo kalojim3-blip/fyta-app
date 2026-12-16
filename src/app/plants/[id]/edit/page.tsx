@@ -45,13 +45,15 @@ export default function EditPlantPage({
         <Link
           href={`/plants/${id}`}
           aria-label="Πίσω"
-          className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#E4E0D6] bg-white text-[#1F2923]"
+          className="ghibli-btn-surface flex h-10 w-10 items-center justify-center rounded-2xl"
         >
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <div>
-          <h1 className="text-xl font-bold text-[#1F2923]">Επεξεργασία φυτού</h1>
-          <p className="text-xs text-[#5F6F65]">
+          <h1 className="font-display text-xl font-extrabold text-[var(--ink-primary)]">
+            Επεξεργασία φυτού
+          </h1>
+          <p className="text-xs font-medium text-[var(--ink-secondary)]">
             Ενημερώστε γλάστρα, θέση ή φωτογραφία
           </p>
         </div>
@@ -59,10 +61,10 @@ export default function EditPlantPage({
 
       {loading ? (
         <div className="flex justify-center py-14">
-          <Loader2 className="h-7 w-7 animate-spin text-[#2D6A4F]" />
+          <Loader2 className="h-7 w-7 animate-spin text-[var(--btn-primary-bg)]" />
         </div>
       ) : error || !plant ? (
-        <div className="rounded-3xl border border-[#E4E0D6] bg-white p-6 text-center text-sm text-[#C2410C]">
+        <div className="ghibli-card p-6 text-center text-sm font-bold text-[var(--accent-warm-text)]">
           {error || "Το φυτό δεν βρέθηκε."}
         </div>
       ) : (

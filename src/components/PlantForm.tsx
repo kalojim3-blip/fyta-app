@@ -13,6 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
+import { GhibliHeaderBackdrop } from "@/components/GhibliScene";
 import { compressImageFile } from "@/lib/image-compress";
 import {
   LOCATION_OPTIONS,
@@ -35,7 +36,7 @@ interface PlantFormProps {
 
 export function PlantForm({ mode, initialPlant }: PlantFormProps) {
   const router = useRouter();
-  const { refreshDueCount } = useAppContext();
+  const { theme, refreshDueCount } = useAppContext();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [name, setName] = useState(initialPlant?.name ?? "");
@@ -199,14 +200,19 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
     }
   };
 
+  const activeChoiceClass =
+    "border-2 border-[var(--btn-primary-border)] bg-[var(--surface-tinted)] text-[var(--ink-primary)] shadow-[0_3px_0_var(--shadow-hard)]";
+  const idleChoiceClass =
+    "border-2 border-[var(--border-soft)] bg-[var(--surface-soft)] text-[var(--ink-primary)]";
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-5 pb-6">
+    <form onSubmit={handleSubmit} className="space-y-4 pb-6">
       {/* Φωτογραφία φυτού */}
-      <section className="rounded-3xl border border-[#E4E0D6] bg-white p-4 shadow-xs">
-        <label className="block text-sm font-semibold text-[#1F2923]">
+      <section className="ghibli-card p-4">
+        <label className="font-display block text-sm font-extrabold text-[var(--ink-primary)]">
           Φωτογραφία φυτού & γλάστρας
         </label>
-        <p className="mt-0.5 text-xs text-[#5F6F65]">
+        <p className="mt-0.5 text-xs font-medium text-[var(--ink-secondary)]">
           Βγάλτε μια φωτογραφία ώστε να φαίνεται το φυτό μαζί με τη γλάστρα του.
         </p>
 
@@ -219,18 +225,18 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
         />
 
         {photoPreview ? (
-          <div className="relative mt-3 overflow-hidden rounded-2xl border border-[#E4E0D6] bg-[#F4F1EA]">
+          <div className="relative mt-3 overflow-hidden rounded-2xl border-2 border-[var(--border-soft)] bg-[var(--surface-soft)]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={photoPreview}
               alt="Προεπισκόπηση φυτού"
               className="h-56 w-full object-cover"
             />
-            <div className="flex gap-2 p-2.5 bg-white/95 border-t border-[#E4E0D6]">
+            <div className="flex gap-2 border-t-2 border-[var(--border-soft)] bg-[var(--surface-card)] p-2.5">
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#E9F3EC] px-3 text-sm font-medium text-[#1B4332]"
+                className="ghibli-btn-secondary flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold"
               >
                 <Camera className="h-4 w-4" />
                 Αλλαγή φωτογραφίας
@@ -238,19 +244,19 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
               <button
                 type="button"
                 onClick={handleRemovePhoto}
-                className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-red-50 px-3 text-sm font-medium text-[#C2410C]"
+                className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--accent-warm)]/40 bg-[var(--accent-warm-soft)] px-3 text-sm font-bold text-[var(--accent-warm-text)]"
               >
                 <Trash2 className="h-4 w-4" />
                 Αφαίρεση
               </button>
             </div>
             {photoFile && (
-              <div className="border-t border-[#E4E0D6] bg-[#F4F6F5] px-2.5 py-2">
+              <div className="border-t-2 border-[var(--border-soft)] bg-[var(--surface-soft)] px-2.5 py-2.5">
                 <button
                   type="button"
                   disabled={analyzing}
                   onClick={() => void handleAnalyzeNewPhoto()}
-                  className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#059669] to-[#0D9488] px-3 text-xs font-bold text-white shadow-xs transition active:scale-[0.99] disabled:opacity-60"
+                  className="ghibli-btn-primary flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl px-3 text-xs font-extrabold disabled:opacity-60"
                 >
                   {analyzing ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -260,7 +266,7 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
                   {analyzing ? "Αναγνώριση φωτογραφίας..." : "Αναγνώριση από φωτογραφία"}
                 </button>
                 {analysisMessage && (
-                  <p className="mt-1.5 text-center text-[11px] font-medium text-[#065F46]">
+                  <p className="mt-1.5 text-center text-[11px] font-bold text-[var(--ink-primary)]">
                     {analysisMessage}
                   </p>
                 )}
@@ -272,24 +278,24 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
             type="button"
             disabled={compressing}
             onClick={() => fileInputRef.current?.click()}
-            className="mt-3 flex min-h-[124px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#C7D3CA] bg-[#FAF9F5] px-4 py-5 text-center transition active:bg-[#E9F3EC]"
+            className="mt-3 flex min-h-[124px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[var(--btn-primary-border)]/50 bg-[var(--surface-soft)] px-4 py-5 text-center transition active:bg-[var(--surface-tinted)]"
           >
             {compressing ? (
               <>
-                <Loader2 className="h-7 w-7 animate-spin text-[#2D6A4F]" />
-                <span className="text-sm font-medium text-[#2D6A4F]">
+                <Loader2 className="h-7 w-7 animate-spin text-[var(--btn-primary-bg)]" />
+                <span className="text-sm font-bold text-[var(--btn-primary-bg)]">
                   Προετοιμασία φωτογραφίας...
                 </span>
               </>
             ) : (
               <>
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E9F3EC] text-[#2D6A4F]">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-[var(--btn-primary-border)]/35 bg-[var(--surface-tinted)] text-[var(--btn-primary-bg)]">
                   <ImagePlus className="h-6 w-6" />
                 </div>
-                <span className="text-sm font-semibold text-[#1F2923]">
+                <span className="font-display text-sm font-extrabold text-[var(--ink-primary)]">
                   Επιλογή ή λήψη φωτογραφίας
                 </span>
-                <span className="text-xs text-[#5F6F65]">
+                <span className="text-xs font-medium text-[var(--ink-secondary)]">
                   Προαιρετική φωτογραφία φυτού & γλάστρας
                 </span>
               </>
@@ -299,8 +305,11 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
       </section>
 
       {/* Όνομα / είδος φυτού */}
-      <section className="rounded-3xl border border-[#E4E0D6] bg-white p-4 shadow-xs">
-        <label htmlFor="plant-name" className="block text-sm font-semibold text-[#1F2923]">
+      <section className="ghibli-card p-4">
+        <label
+          htmlFor="plant-name"
+          className="font-display block text-sm font-extrabold text-[var(--ink-primary)]"
+        >
           Όνομα ή είδος φυτού
         </label>
         <input
@@ -314,32 +323,35 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
             setCareProfile(null);
           }}
           placeholder="π.χ. Μονστέρα, Βασιλικός, Κάκτος..."
-          className="mt-2 min-h-[48px] w-full rounded-2xl border border-[#D7D2C5] bg-[#FAF9F5] px-4 text-base text-[#1F2923] placeholder:text-[#8E9B92] focus:border-[#2D6A4F] focus:bg-white focus:outline-none"
+          className="ghibli-input mt-2 min-h-[48px] w-full px-4 text-base font-medium"
         />
         <div className="mt-2.5 flex flex-wrap gap-1.5">
-          {QUICK_PLANT_SUGGESTIONS.map((suggestion) => (
-            <button
-              key={suggestion}
-              type="button"
-              onClick={() => {
-                setName(suggestion);
-                setCareProfile(null);
-              }}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                name.trim().toLowerCase() === suggestion.toLowerCase()
-                  ? "bg-[#2D6A4F] text-white"
-                  : "bg-[#F2EFE8] text-[#4C5C52] active:bg-[#E9F3EC]"
-              }`}
-            >
-              {suggestion}
-            </button>
-          ))}
+          {QUICK_PLANT_SUGGESTIONS.map((suggestion) => {
+            const active = name.trim().toLowerCase() === suggestion.toLowerCase();
+            return (
+              <button
+                key={suggestion}
+                type="button"
+                onClick={() => {
+                  setName(suggestion);
+                  setCareProfile(null);
+                }}
+                className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                  active
+                    ? "ghibli-btn-primary"
+                    : "border border-[var(--border-soft)] bg-[var(--surface-soft)] text-[var(--ink-secondary)]"
+                }`}
+              >
+                {suggestion}
+              </button>
+            );
+          })}
         </div>
       </section>
 
       {/* Μέγεθος γλάστρας */}
-      <section className="rounded-3xl border border-[#E4E0D6] bg-white p-4 shadow-xs">
-        <span className="block text-sm font-semibold text-[#1F2923]">
+      <section className="ghibli-card p-4">
+        <span className="font-display block text-sm font-extrabold text-[var(--ink-primary)]">
           Μέγεθος γλάστρας
         </span>
         <div className="mt-2.5 space-y-2">
@@ -350,17 +362,17 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
                 key={opt.value}
                 type="button"
                 onClick={() => setPotSize(opt.value)}
-                className={`flex min-h-[48px] w-full items-center justify-between rounded-2xl border px-4 py-2.5 text-left transition ${
-                  active
-                    ? "border-[#2D6A4F] bg-[#E9F3EC] text-[#1B4332]"
-                    : "border-[#E4E0D6] bg-[#FAF9F5] text-[#1F2923]"
+                className={`flex min-h-[48px] w-full items-center justify-between rounded-2xl px-4 py-2.5 text-left transition ${
+                  active ? activeChoiceClass : idleChoiceClass
                 }`}
               >
                 <div>
-                  <span className="text-sm font-semibold">{opt.label}</span>
-                  <span className="ml-2 text-xs text-[#5F6F65]">({opt.diameter})</span>
+                  <span className="text-sm font-bold">{opt.label}</span>
+                  <span className="ml-2 text-xs font-medium text-[var(--ink-secondary)]">
+                    ({opt.diameter})
+                  </span>
                 </div>
-                {active && <Check className="h-5 w-5 shrink-0 text-[#2D6A4F]" />}
+                {active && <Check className="h-5 w-5 shrink-0 text-[var(--btn-primary-bg)]" />}
               </button>
             );
           })}
@@ -368,8 +380,8 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
       </section>
 
       {/* Τρύπες αποστράγγισης */}
-      <section className="rounded-3xl border border-[#E4E0D6] bg-white p-4 shadow-xs">
-        <span className="block text-sm font-semibold text-[#1F2923]">
+      <section className="ghibli-card p-4">
+        <span className="font-display block text-sm font-extrabold text-[var(--ink-primary)]">
           Έχει τρύπες αποστράγγισης στον πάτο;
         </span>
         <div className="mt-2.5 grid grid-cols-2 gap-2.5">
@@ -383,10 +395,8 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
                 key={String(opt.value)}
                 type="button"
                 onClick={() => setHasDrainage(opt.value)}
-                className={`min-h-[48px] rounded-2xl border px-3 text-sm font-semibold transition ${
-                  active
-                    ? "border-[#2D6A4F] bg-[#E9F3EC] text-[#1B4332]"
-                    : "border-[#E4E0D6] bg-[#FAF9F5] text-[#1F2923]"
+                className={`min-h-[48px] rounded-2xl px-3 text-sm font-bold transition ${
+                  active ? activeChoiceClass : idleChoiceClass
                 }`}
               >
                 {opt.label}
@@ -395,15 +405,15 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
           })}
         </div>
         {!hasDrainage && (
-          <p className="mt-2 text-xs text-[#B45309]">
+          <p className="mt-2 text-xs font-semibold text-[var(--accent-warm-text)]">
             Θα προτείνεται πιο συντηρητική δόση νερού ώστε να μη λιμνάζει στον πάτο.
           </p>
         )}
       </section>
 
       {/* Υλικό γλάστρας */}
-      <section className="rounded-3xl border border-[#E4E0D6] bg-white p-4 shadow-xs">
-        <span className="block text-sm font-semibold text-[#1F2923]">
+      <section className="ghibli-card p-4">
+        <span className="font-display block text-sm font-extrabold text-[var(--ink-primary)]">
           Υλικό γλάστρας
         </span>
         <div className="mt-2.5 grid grid-cols-3 gap-2">
@@ -414,10 +424,8 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
                 key={opt.value}
                 type="button"
                 onClick={() => setPotMaterial(opt.value)}
-                className={`min-h-[48px] rounded-2xl border px-2 py-2 text-sm font-semibold transition ${
-                  active
-                    ? "border-[#2D6A4F] bg-[#E9F3EC] text-[#1B4332]"
-                    : "border-[#E4E0D6] bg-[#FAF9F5] text-[#1F2923]"
+                className={`min-h-[48px] rounded-2xl px-2 py-2 text-sm font-bold transition ${
+                  active ? activeChoiceClass : idleChoiceClass
                 }`}
               >
                 {opt.label}
@@ -428,8 +436,10 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
       </section>
 
       {/* Θέση φυτού */}
-      <section className="rounded-3xl border border-[#E4E0D6] bg-white p-4 shadow-xs">
-        <span className="block text-sm font-semibold text-[#1F2923]">Θέση φυτού</span>
+      <section className="ghibli-card p-4">
+        <span className="font-display block text-sm font-extrabold text-[var(--ink-primary)]">
+          Θέση φυτού
+        </span>
         <div className="mt-2.5 grid grid-cols-2 gap-2.5">
           {LOCATION_OPTIONS.map((opt) => {
             const active = location === opt.value;
@@ -438,14 +448,14 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
                 key={opt.value}
                 type="button"
                 onClick={() => setLocation(opt.value)}
-                className={`min-h-[54px] rounded-2xl border px-3 py-2 text-left transition ${
-                  active
-                    ? "border-[#2D6A4F] bg-[#E9F3EC] text-[#1B4332]"
-                    : "border-[#E4E0D6] bg-[#FAF9F5] text-[#1F2923]"
+                className={`min-h-[54px] rounded-2xl px-3 py-2 text-left transition ${
+                  active ? activeChoiceClass : idleChoiceClass
                 }`}
               >
-                <div className="text-sm font-semibold">{opt.label}</div>
-                <div className="text-[11px] text-[#5F6F65]">{opt.hint}</div>
+                <div className="text-sm font-bold">{opt.label}</div>
+                <div className="text-[11px] font-medium text-[var(--ink-secondary)]">
+                  {opt.hint}
+                </div>
               </button>
             );
           })}
@@ -453,9 +463,12 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
       </section>
 
       {/* Σημειώσεις & Έλεγχος σήμερα */}
-      <section className="rounded-3xl border border-[#E4E0D6] bg-white p-4 shadow-xs space-y-3">
+      <section className="ghibli-card space-y-3 p-4">
         <div>
-          <label htmlFor="plant-notes" className="block text-sm font-semibold text-[#1F2923]">
+          <label
+            htmlFor="plant-notes"
+            className="font-display block text-sm font-extrabold text-[var(--ink-primary)]"
+          >
             Σημειώσεις (προαιρετικό)
           </label>
           <textarea
@@ -465,63 +478,66 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="π.χ. Δίπλα στο παράθυρο του σαλονιού..."
-            className="mt-1.5 w-full rounded-2xl border border-[#D7D2C5] bg-[#FAF9F5] px-3.5 py-2.5 text-sm text-[#1F2923] placeholder:text-[#8E9B92] focus:border-[#2D6A4F] focus:bg-white focus:outline-none"
+            className="ghibli-input mt-1.5 w-full px-3.5 py-2.5 text-sm"
           />
         </div>
 
-        <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-2xl bg-[#FAF9F5] px-3.5 py-2.5">
+        <label className="ghibli-soft-box flex min-h-[44px] cursor-pointer items-center gap-3 px-3.5 py-2.5">
           <input
             type="checkbox"
             checked={checkToday}
             onChange={(e) => setCheckToday(e.target.checked)}
-            className="h-5 w-5 rounded accent-[#2D6A4F]"
+            className="h-5 w-5 rounded accent-[var(--btn-primary-bg)]"
           />
-          <span className="text-sm font-medium text-[#1F2923]">
+          <span className="text-sm font-bold text-[var(--ink-primary)]">
             Να μπει στη λίστα ελέγχου από σήμερα
           </span>
         </label>
       </section>
 
       {/* Ζωντανή προεπισκόπηση έξυπνου υπολογισμού */}
-      <section className="rounded-3xl bg-gradient-to-br from-[#065F46] via-[#047857] to-[#0891B2] p-4 text-white shadow-lg">
-        <div className="flex items-center justify-between gap-2 text-sm font-bold">
-          <span className="inline-flex items-center gap-2">
-            <Sparkles className="h-4 w-4" />
-            Έξυπνη πρόταση ποτίσματος ({livePlan.seasonLabel})
-          </span>
-          <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-bold backdrop-blur-md">
-            Κάθε {livePlan.frequencyDays} ημέρες
-          </span>
-        </div>
-        <div className="mt-3 space-y-2 text-sm text-white/95">
-          <div className="flex items-start gap-2">
-            <Droplets className="mt-0.5 h-4 w-4 shrink-0 text-cyan-200" />
-            <span>
-              <strong>Ποσότητα:</strong> {livePlan.waterDisplay}
+      <section className="ghibli-hero relative overflow-hidden p-4">
+        <GhibliHeaderBackdrop theme={theme} />
+        <div className="relative z-10">
+          <div className="flex items-center justify-between gap-2 text-sm font-extrabold">
+            <span className="font-display inline-flex items-center gap-2">
+              <Sparkles className="h-4 w-4" />
+              Έξυπνη πρόταση ποτίσματος ({livePlan.seasonLabel})
+            </span>
+            <span className="rounded-full border border-white/40 bg-white/25 px-2.5 py-0.5 text-xs font-extrabold backdrop-blur-sm">
+              Κάθε {livePlan.frequencyDays} ημέρες
             </span>
           </div>
-          <div className="flex items-start gap-2">
-            <Ruler className="mt-0.5 h-4 w-4 shrink-0 text-emerald-200" />
-            <span>
-              <strong>Έλεγχος κάθε {livePlan.frequencyDays} ημέρες:</strong>{" "}
-              {livePlan.checkDepthLabel}
-            </span>
+          <div className="mt-3 space-y-2 text-sm text-white">
+            <div className="flex items-start gap-2">
+              <Droplets className="mt-0.5 h-4 w-4 shrink-0 text-[#B8EBFF]" />
+              <span>
+                <strong>Ποσότητα:</strong> {livePlan.waterDisplay}
+              </span>
+            </div>
+            <div className="flex items-start gap-2">
+              <Ruler className="mt-0.5 h-4 w-4 shrink-0 text-[#FFF2A6]" />
+              <span>
+                <strong>Έλεγχος κάθε {livePlan.frequencyDays} ημέρες:</strong>{" "}
+                {livePlan.checkDepthLabel}
+              </span>
+            </div>
+            {livePlan.drainageTip && (
+              <p className="rounded-2xl border border-white/30 bg-black/25 px-3 py-2 text-xs font-semibold text-[#FFEAB0]">
+                {livePlan.drainageTip}
+              </p>
+            )}
+            {livePlan.careTip && (
+              <p className="rounded-2xl border border-white/35 bg-white/20 px-3 py-2 text-xs font-semibold text-white">
+                {livePlan.careTip}
+              </p>
+            )}
           </div>
-          {livePlan.drainageTip && (
-            <p className="rounded-2xl bg-amber-950/35 px-3 py-2 text-xs font-medium text-amber-100">
-              {livePlan.drainageTip}
-            </p>
-          )}
-          {livePlan.careTip && (
-            <p className="rounded-2xl bg-white/15 px-3 py-2 text-xs font-medium text-white">
-              {livePlan.careTip}
-            </p>
-          )}
         </div>
       </section>
 
       {error && (
-        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-[#C2410C]">
+        <div className="rounded-2xl border-2 border-[var(--accent-warm)] bg-[var(--accent-warm-soft)] px-4 py-3 text-sm font-bold text-[var(--accent-warm-text)]">
           {error}
         </div>
       )}
@@ -529,7 +545,7 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
       <button
         type="submit"
         disabled={submitting || compressing || analyzing}
-        className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#059669] to-[#0D9488] px-6 text-base font-bold text-white shadow-lg shadow-emerald-700/25 transition active:scale-[0.99] disabled:opacity-60"
+        className="ghibli-btn-primary flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl px-6 text-base font-extrabold disabled:opacity-60"
       >
         {submitting ? (
           <>

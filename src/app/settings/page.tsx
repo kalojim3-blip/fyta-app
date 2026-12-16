@@ -4,10 +4,12 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   Bell,
   BellOff,
+  Check,
   CheckCircle2,
   KeyRound,
   Lock,
   Mail,
+  Palette,
   Plus,
   Send,
   Smartphone,
@@ -16,12 +18,15 @@ import {
   Users,
 } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
+import { GhibliHeaderBackdrop, ThemePreviewSwatch } from "@/components/GhibliScene";
 import { formatGreekDate } from "@/lib/dates";
 import {
+  DEFAULT_PROFILE_THEME,
   MAX_PROFILES,
   PROFILE_AVATAR_OPTIONS,
   ProfileAvatarColor,
   PublicProfile,
+  resolveProfileTheme,
 } from "@/lib/types";
 
 interface NotificationStatusResponse {
@@ -43,10 +48,11 @@ interface ProfilesListResponse {
   profiles: PublicProfile[];
 }
 
-function getAvatarGradient(color: ProfileAvatarColor): string {
+function getThemeOption(color: ProfileAvatarColor) {
+  const normalized = resolveProfileTheme(color);
   return (
-    PROFILE_AVATAR_OPTIONS.find((o) => o.value === color)?.gradient ||
-    "from-[#059669] to-[#0D9488]"
+    PROFILE_AVATAR_OPTIONS.find((o) => o.value === normalized) ??
+    PROFILE_AVATAR_OPTIONS[0]
   );
 }
 
@@ -63,7 +69,7 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
 }
 
 export default function SettingsPage() {
-  const { auth, refreshAuth, lockApp } = useAppContext();
+  const { auth, theme, setTheme, refreshAuth, lockApp } = useAppContext();
 
   // Προφίλ
   const [profilesSchemaReady, setProfilesSchemaReady] = useState(true);
@@ -71,8 +77,10 @@ export default function SettingsPage() {
   const [activeProfile, setActiveProfile] = useState<PublicProfile | null>(null);
   const [profileName, setProfileName] = useState("");
   const [profileEmail, setProfileEmail] = useState("");
-  const [profileColor, setProfileColor] = useState<ProfileAvatarColor>("emerald");
+  const [profileColor, setProfileColor] =
+    useState<ProfileAvatarColor>(DEFAULT_PROFILE_THEME);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [savingTheme, setSavingTheme] = useState(false);
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
   const [profileErr, setProfileErr] = useState<string | null>(null);
 
@@ -81,7 +89,7 @@ export default function SettingsPage() {
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [newProfilePin, setNewProfilePin] = useState("");
-  const [newColor, setNewColor] = useState<ProfileAvatarColor>("amber");
+  const [newColor, setNewColor] = useState<ProfileAvatarColor>(DEFAULT_PROFILE_THEME);
   const [addingProfile, setAddingProfile] = useState(false);
   const [manageMsg, setManageMsg] = useState<string | null>(null);
   const [manageErr, setManageErr] = useState<string | null>(null);
@@ -119,10 +127,11 @@ export default function SettingsPage() {
       setProfilesSchemaReady(Boolean(data.schemaReady));
       setProfilesList(Array.isArray(data.profiles) ? data.profiles : []);
       if (data.currentProfile) {
+        const resolved = resolveProfileTheme(data.currentProfile.avatar_color);
         setActiveProfile(data.currentProfile);
         setProfileName(data.currentProfile.name);
         setProfileEmail(data.currentProfile.email || "");
-        setProfileColor(data.currentProfile.avatar_color);
+        setProfileColor(resolved);
       }
     } catch {
       // Αγνοούμε σιωπηλά
@@ -168,6 +177,43 @@ export default function SettingsPage() {
     void loadNotificationState();
   }, [loadProfiles, loadNotificationState]);
 
+  const handleSelectTheme = async (nextTheme: ProfileAvatarColor) => {
+    if (!activeProfile) return;
+    const opt = getThemeOption(nextTheme);
+    setProfileMsg(null);
+    setProfileErr(null);
+    setProfileColor(nextTheme);
+    setTheme(nextTheme);
+    setSavingTheme(true);
+
+    try {
+      const res = await fetch(`/api/profiles/${activeProfile.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatar_color: nextTheme }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        profile?: PublicProfile;
+        error?: string;
+      };
+      if (!res.ok || !data.profile) {
+        setProfileErr(data.error || "Δεν ήταν δυνατή η αποθήκευση του θέματος.");
+        return;
+      }
+
+      setActiveProfile(data.profile);
+      setProfilesList((prev) =>
+        prev.map((item) => (item.id === data.profile!.id ? data.profile! : item))
+      );
+      setProfileMsg(`Το θέμα «${opt.label}» ενεργοποιήθηκε!`);
+      await refreshAuth();
+    } catch {
+      setProfileErr("Πρόβλημα σύνδεσης κατά την αποθήκευση του θέματος.");
+    } finally {
+      setSavingTheme(false);
+    }
+  };
+
   const handleSaveMyProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeProfile) return;
@@ -199,6 +245,7 @@ export default function SettingsPage() {
         return;
       }
 
+      setTheme(profileColor);
       setProfileMsg("Τα στοιχεία του προφίλ αποθηκεύτηκαν!");
       await Promise.all([loadProfiles(), loadNotificationState(), refreshAuth()]);
     } catch {
@@ -246,6 +293,7 @@ export default function SettingsPage() {
       setNewName("");
       setNewEmail("");
       setNewProfilePin("");
+      setNewColor(DEFAULT_PROFILE_THEME);
       setShowAddProfile(false);
       setManageMsg(`Προστέθηκε το προφίλ «${data.profile.name}»!`);
       await Promise.all([loadProfiles(), refreshAuth()]);
@@ -479,39 +527,43 @@ export default function SettingsPage() {
   const maxProfiles = auth.maxProfiles || MAX_PROFILES;
 
   return (
-    <div className="px-4 pt-5 pb-6 space-y-4">
+    <div className="space-y-4 px-4 pt-5 pb-6">
       <header>
-        <h1 className="text-2xl font-bold text-[#1F2923]">Ρυθμίσεις</h1>
-        <p className="text-xs text-[#5F6F65]">
-          Προφίλ, προσωπικό email, ειδοποιήσεις και ασφάλεια
+        <h1 className="font-display text-2xl font-extrabold text-[var(--ink-primary)]">
+          Ρυθμίσεις
+        </h1>
+        <p className="text-xs font-medium text-[var(--ink-secondary)]">
+          Προφίλ, θέμα εμφάνισης, email, ειδοποιήσεις και ασφάλεια
         </p>
       </header>
 
       {!profilesSchemaReady && (
-        <div className="rounded-3xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+        <div className="ghibli-soft-box border-2 border-[var(--accent-warm)]/40 bg-[var(--accent-warm-soft)] p-4 text-xs font-bold text-[var(--accent-warm-text)]">
           Για να ενεργοποιηθούν τα πολλαπλά προφίλ και τα προσωπικά email, χρειάζεται η
           σύντομη ενημέρωση βάσης στη Supabase.
         </div>
       )}
 
-      {/* 1. Το Προφίλ μου */}
+      {/* 1. Το Προφίλ μου & Θέμα εμφάνισης */}
       {profilesSchemaReady && activeProfile && (
-        <section className="rounded-3xl border border-[#E4E0D6] bg-white p-4 shadow-xs space-y-3">
+        <section className="ghibli-card space-y-3.5 p-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <User className="h-5 w-5 text-[#059669]" />
-              <h2 className="text-base font-bold text-[#1F2923]">Το προφίλ μου</h2>
+              <User className="h-5 w-5 text-[var(--btn-primary-bg)]" />
+              <h2 className="font-display text-base font-extrabold text-[var(--ink-primary)]">
+                Το προφίλ μου
+              </h2>
             </div>
-            <span className="rounded-full bg-[#E6F7F1] px-2.5 py-0.5 text-[11px] font-bold text-[#065F46]">
+            <span className="rounded-full border border-[var(--btn-primary-border)]/35 bg-[var(--surface-tinted)] px-2.5 py-0.5 text-[11px] font-extrabold text-[var(--ink-primary)]">
               {activeProfile.is_owner ? "Κύριο προφίλ" : "Ενεργό προφίλ"}
             </span>
           </div>
 
-          <form onSubmit={handleSaveMyProfile} className="space-y-3">
+          <form onSubmit={handleSaveMyProfile} className="space-y-3.5">
             <div>
               <label
                 htmlFor="my-profile-name"
-                className="block text-xs font-semibold text-[#5F6F65]"
+                className="block text-xs font-bold text-[var(--ink-secondary)]"
               >
                 Όνομα προφίλ
               </label>
@@ -522,14 +574,14 @@ export default function SettingsPage() {
                 value={profileName}
                 onChange={(e) => setProfileName(e.target.value)}
                 placeholder="π.χ. Δημήτρης"
-                className="mt-1 min-h-[46px] w-full rounded-2xl border border-[#D7D2C5] bg-[#FAF9F5] px-3.5 text-sm font-semibold text-[#1F2923] focus:border-[#059669] focus:bg-white focus:outline-none"
+                className="ghibli-input mt-1 min-h-[46px] w-full px-3.5 text-sm font-bold"
               />
             </div>
 
             <div>
               <label
                 htmlFor="my-profile-email"
-                className="block text-xs font-semibold text-[#5F6F65]"
+                className="block text-xs font-bold text-[var(--ink-secondary)]"
               >
                 Προσωπικό email ειδοποιήσεων
               </label>
@@ -540,45 +592,82 @@ export default function SettingsPage() {
                 value={profileEmail}
                 onChange={(e) => setProfileEmail(e.target.value)}
                 placeholder="π.χ. name@gmail.com"
-                className="mt-1 min-h-[46px] w-full rounded-2xl border border-[#D7D2C5] bg-[#FAF9F5] px-3.5 text-sm text-[#1F2923] focus:border-[#059669] focus:bg-white focus:outline-none"
+                className="ghibli-input mt-1 min-h-[46px] w-full px-3.5 text-sm font-medium"
               />
             </div>
 
+            {/* Επιλογέας 3 θεμάτων Studio Ghibli */}
             <div>
-              <span className="block text-xs font-semibold text-[#5F6F65]">
-                Χρώμα εικονιδίου
-              </span>
-              <div className="mt-1.5 flex items-center gap-2">
-                {PROFILE_AVATAR_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-label={opt.label}
-                    onClick={() => setProfileColor(opt.value)}
-                    className={`h-9 w-9 rounded-full bg-gradient-to-br ${opt.gradient} transition ${
-                      profileColor === opt.value
-                        ? "ring-2 ring-[#1F2923] ring-offset-2 scale-105"
-                        : "opacity-75"
-                    }`}
-                  />
-                ))}
+              <div className="flex items-center gap-1.5">
+                <Palette className="h-4 w-4 text-[var(--btn-primary-bg)]" />
+                <span className="font-display text-xs font-extrabold text-[var(--ink-primary)]">
+                  Θέμα εμφάνισης εφαρμογής
+                </span>
+              </div>
+              <p className="mt-0.5 text-[11px] font-medium text-[var(--ink-secondary)]">
+                Αλλάζει όλα τα χρώματα, τα κουμπιά και τα σχέδια για το προφίλ σας.
+              </p>
+
+              <div className="mt-2.5 space-y-2.5">
+                {PROFILE_AVATAR_OPTIONS.map((opt) => {
+                  const selected = profileColor === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      disabled={savingTheme}
+                      onClick={() => void handleSelectTheme(opt.value)}
+                      className={`flex w-full items-center gap-3 rounded-2xl border-2 p-2.5 text-left transition active:translate-y-0.5 disabled:opacity-75 ${
+                        selected
+                          ? "border-[var(--btn-primary-border)] bg-[var(--surface-tinted)] shadow-[0_3px_0_var(--shadow-hard)]"
+                          : "border-[var(--border-soft)] bg-[var(--surface-soft)]"
+                      }`}
+                    >
+                      <ThemePreviewSwatch themeKey={opt.value} />
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-display text-sm font-extrabold text-[var(--ink-primary)]">
+                            {opt.label}
+                          </span>
+                          {opt.isDefault && (
+                            <span className="rounded-full border border-[var(--border-soft)] bg-[var(--surface-card)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--ink-secondary)]">
+                              Προεπιλογή
+                            </span>
+                          )}
+                          {selected && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--btn-primary-bg)] px-2 py-0.5 text-[10px] font-extrabold text-white">
+                              <Check className="h-3 w-3" />
+                              Ενεργό
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-xs font-medium text-[var(--ink-secondary)]">
+                          {opt.subtitle}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             {profileErr && (
-              <p className="text-xs font-semibold text-[#C2410C]">{profileErr}</p>
+              <p className="text-xs font-bold text-[var(--accent-warm-text)]">
+                {profileErr}
+              </p>
             )}
             {profileMsg && (
-              <p className="flex items-center gap-1.5 text-xs font-semibold text-[#2D6A4F]">
-                <CheckCircle2 className="h-4 w-4" />
-                {profileMsg}
+              <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--btn-primary-bg)]">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>{profileMsg}</span>
               </p>
             )}
 
             <button
               type="submit"
               disabled={savingProfile}
-              className="min-h-[46px] w-full rounded-2xl bg-gradient-to-r from-[#059669] to-[#0D9488] text-sm font-bold text-white shadow-sm shadow-emerald-700/20 transition active:scale-95 disabled:opacity-60"
+              className="ghibli-btn-primary min-h-[46px] w-full rounded-2xl text-sm font-extrabold disabled:opacity-60"
             >
               {savingProfile ? "Αποθήκευση..." : "Αποθήκευση προφίλ"}
             </button>
@@ -587,17 +676,17 @@ export default function SettingsPage() {
       )}
 
       {/* 2. Καθημερινές ειδοποιήσεις */}
-      <section className="rounded-3xl border border-[#E4E0D6] bg-white p-4 shadow-xs space-y-3">
+      <section className="ghibli-card space-y-3 p-4">
         <div className="flex items-center gap-2">
-          <Bell className="h-5 w-5 text-[#059669]" />
-          <h2 className="text-base font-bold text-[#1F2923]">
+          <Bell className="h-5 w-5 text-[var(--btn-primary-bg)]" />
+          <h2 className="font-display text-base font-extrabold text-[var(--ink-primary)]">
             Καθημερινές ειδοποιήσεις (09:00)
           </h2>
         </div>
 
-        <div className="rounded-2xl border border-[#E4E0D6] bg-[#FAF9F5] p-3 text-xs space-y-1.5">
-          <div className="flex items-center gap-2 font-semibold text-[#1F2923]">
-            <Mail className="h-4 w-4 text-[#059669]" />
+        <div className="ghibli-soft-box space-y-1.5 p-3 text-xs">
+          <div className="flex items-center gap-2 font-bold text-[var(--ink-primary)]">
+            <Mail className="h-4 w-4 shrink-0 text-[var(--btn-primary-bg)]" />
             <span>
               {notifLoading
                 ? "Έλεγχος ρύθμισης email..."
@@ -607,17 +696,18 @@ export default function SettingsPage() {
             </span>
           </div>
           {!notifLoading && notifStatus && !notifStatus.multiEmailReady && (
-            <p className="rounded-xl bg-amber-50 border border-amber-200 px-2.5 py-2 text-[11px] text-amber-900">
+            <p className="rounded-xl border border-[var(--accent-warm)]/35 bg-[var(--accent-warm-soft)] px-2.5 py-2 text-[11px] font-semibold text-[var(--accent-warm-text)]">
               Για να στέλνονται email δωρεάν σε όλα τα προφίλ, χρειάζεται η σύντομη
               ρύθμιση αποστολής Gmail στον διακομιστή.
             </p>
           )}
-          <p className="text-[#5F6F65] leading-relaxed">
+          <p className="leading-relaxed text-[var(--ink-secondary)]">
             Αυτόματος έλεγχος κάθε πρωί γύρω στις 09:00 (ώρα Ελλάδας). Λαμβάνετε email{" "}
-            <strong>μόνο</strong> τις ημέρες που κάποιο δικό σας φυτό χρειάζεται έλεγχο.
+            <strong className="text-[var(--ink-primary)]">μόνο</strong> τις ημέρες που
+            κάποιο δικό σας φυτό χρειάζεται έλεγχο.
           </p>
           {notifStatus?.lastReminderSentDate && (
-            <p className="text-[11px] font-medium text-[#065F46]">
+            <p className="text-[11px] font-bold text-[var(--btn-primary-bg)]">
               Τελευταίος έλεγχος: {formatGreekDate(notifStatus.lastReminderSentDate)}
             </p>
           )}
@@ -626,14 +716,14 @@ export default function SettingsPage() {
         {/* Ειδοποιήσεις στην οθόνη του κινητού */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-[#1F2923]">
+            <span className="font-bold text-[var(--ink-primary)]">
               Ειδοποιήσεις στην οθόνη του κινητού
             </span>
             <span
-              className={`rounded-full px-2.5 py-0.5 font-semibold ${
+              className={`rounded-full border px-2.5 py-0.5 font-extrabold ${
                 deviceSubscribed
-                  ? "bg-emerald-100 text-emerald-800"
-                  : "bg-stone-100 text-stone-600"
+                  ? "border-[var(--btn-primary-border)]/40 bg-[var(--surface-tinted)] text-[var(--ink-primary)]"
+                  : "border-[var(--border-soft)] bg-[var(--surface-soft)] text-[var(--ink-secondary)]"
               }`}
             >
               {deviceSubscribed ? "Ενεργές" : "Ανενεργές"}
@@ -641,12 +731,12 @@ export default function SettingsPage() {
           </div>
 
           {!pushSupported ? (
-            <p className="text-xs text-[#5F6F65]">
+            <p className="text-xs font-medium text-[var(--ink-secondary)]">
               Σε αυτό το πρόγραμμα περιήγησης δεν υποστηρίζονται ειδοποιήσεις οθόνης.
               Ανοίξτε την εφαρμογή από τον Chrome στο κινητό Android.
             </p>
           ) : pushPermission === "denied" ? (
-            <p className="text-xs font-medium text-[#C2410C]">
+            <p className="text-xs font-bold text-[var(--accent-warm-text)]">
               Οι ειδοποιήσεις είναι μπλοκαρισμένες από το πρόγραμμα περιήγησης. Πατήστε
               το εικονίδιο ρυθμίσεων δίπλα στη διεύθυνση (Chrome) και επιτρέψτε τις
               «Ειδοποιήσεις».
@@ -656,7 +746,7 @@ export default function SettingsPage() {
               type="button"
               disabled={pushBusy}
               onClick={() => void handleDisablePush()}
-              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-[#D7D2C5] bg-[#FAF9F5] text-sm font-semibold text-[#1F2923] transition active:scale-95 disabled:opacity-60"
+              className="ghibli-btn-secondary flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl text-sm font-extrabold disabled:opacity-60"
             >
               <BellOff className="h-4 w-4" />
               {pushBusy ? "Ενημέρωση..." : "Απενεργοποίηση ειδοποιήσεων σε αυτή τη συσκευή"}
@@ -666,7 +756,7 @@ export default function SettingsPage() {
               type="button"
               disabled={pushBusy || !notifStatus?.pushConfigured}
               onClick={() => void handleEnablePush()}
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#059669] to-[#0D9488] text-sm font-bold text-white shadow-sm shadow-emerald-700/20 transition active:scale-95 disabled:opacity-60"
+              className="ghibli-btn-primary flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl text-sm font-extrabold disabled:opacity-60"
             >
               <Bell className="h-4 w-4" />
               {pushBusy
@@ -680,17 +770,17 @@ export default function SettingsPage() {
           type="button"
           disabled={testingNotif || notifLoading}
           onClick={() => void handleSendTestNotification()}
-          className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-[#059669]/30 bg-emerald-50 text-sm font-bold text-[#065F46] transition active:scale-95 disabled:opacity-60"
+          className="ghibli-btn-secondary flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl text-sm font-extrabold disabled:opacity-60"
         >
           <Send className="h-4 w-4" />
           {testingNotif ? "Αποστολή δοκιμής..." : "Αποστολή δοκιμαστικής ειδοποίησης"}
         </button>
 
         {notifError && (
-          <p className="text-xs font-semibold text-[#C2410C]">{notifError}</p>
+          <p className="text-xs font-bold text-[var(--accent-warm-text)]">{notifError}</p>
         )}
         {notifMessage && (
-          <p className="flex items-start gap-1.5 text-xs font-semibold text-[#2D6A4F]">
+          <p className="flex items-start gap-1.5 text-xs font-bold text-[var(--btn-primary-bg)]">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{notifMessage}</span>
           </p>
@@ -699,11 +789,11 @@ export default function SettingsPage() {
 
       {/* 3. Προφίλ Χρηστών (έως 5) */}
       {profilesSchemaReady && activeProfile && (
-        <section className="rounded-3xl border border-[#E4E0D6] bg-white p-4 shadow-xs space-y-3">
+        <section className="ghibli-card space-y-3 p-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Users className="h-5 w-5 text-[#059669]" />
-              <h2 className="text-base font-bold text-[#1F2923]">
+              <Users className="h-5 w-5 text-[var(--btn-primary-bg)]" />
+              <h2 className="font-display text-base font-extrabold text-[var(--ink-primary)]">
                 Προφίλ χρηστών ({profilesList.length} / {maxProfiles})
               </h2>
             </div>
@@ -715,7 +805,7 @@ export default function SettingsPage() {
                   setManageErr(null);
                   setManageMsg(null);
                 }}
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#E6F7F1] px-3 text-xs font-bold text-[#065F46]"
+                className="ghibli-btn-secondary inline-flex min-h-[36px] items-center gap-1 rounded-xl px-3 text-xs font-extrabold"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Νέο προφίλ
@@ -723,24 +813,26 @@ export default function SettingsPage() {
             )}
           </div>
 
-          <p className="text-xs text-[#5F6F65]">
-            Κάθε χρήστης έχει τα δικά του φυτά, προσωπικό PIN και δικό του email
-            ειδοποιήσεων.
+          <p className="text-xs font-medium text-[var(--ink-secondary)]">
+            Κάθε χρήστης έχει τα δικά του φυτά, προσωπικό PIN, δικό του θέμα και δικό του
+            email ειδοποιήσεων.
           </p>
 
           {showAddProfile && profilesList.length < maxProfiles && (
             <form
               onSubmit={handleCreateProfile}
-              className="rounded-2xl border border-[#DCE5E0] bg-[#FAF9F5] p-3.5 space-y-2.5"
+              className="ghibli-soft-box space-y-2.5 p-3.5"
             >
-              <p className="text-xs font-bold text-[#1F2923]">Προσθήκη νέου προφίλ</p>
+              <p className="font-display text-xs font-extrabold text-[var(--ink-primary)]">
+                Προσθήκη νέου προφίλ
+              </p>
               <input
                 type="text"
                 maxLength={40}
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="Όνομα (π.χ. Μαρία)"
-                className="min-h-[44px] w-full rounded-xl border border-[#D7D2C5] bg-white px-3 text-sm text-[#1F2923] focus:border-[#059669] focus:outline-none"
+                className="ghibli-input min-h-[44px] w-full bg-[var(--surface-card)] px-3 text-sm font-medium"
               />
               <input
                 type="email"
@@ -748,7 +840,7 @@ export default function SettingsPage() {
                 value={newEmail}
                 onChange={(e) => setNewEmail(e.target.value)}
                 placeholder="Email ειδοποιήσεων (προαιρετικό)"
-                className="min-h-[44px] w-full rounded-xl border border-[#D7D2C5] bg-white px-3 text-sm text-[#1F2923] focus:border-[#059669] focus:outline-none"
+                className="ghibli-input min-h-[44px] w-full bg-[var(--surface-card)] px-3 text-sm font-medium"
               />
               <input
                 type="password"
@@ -758,36 +850,47 @@ export default function SettingsPage() {
                 value={newProfilePin}
                 onChange={(e) => setNewProfilePin(e.target.value.replace(/\D/g, ""))}
                 placeholder="Κωδικός PIN (4 ψηφία)"
-                className="min-h-[44px] w-full rounded-xl border border-[#D7D2C5] bg-white px-3 text-sm tracking-widest text-[#1F2923] focus:border-[#059669] focus:outline-none"
+                className="ghibli-input min-h-[44px] w-full bg-[var(--surface-card)] px-3 text-sm tracking-widest"
               />
-              <div className="flex items-center gap-2 pt-0.5">
-                <span className="text-xs text-[#5F6F65]">Χρώμα:</span>
-                {PROFILE_AVATAR_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-label={opt.label}
-                    onClick={() => setNewColor(opt.value)}
-                    className={`h-7 w-7 rounded-full bg-gradient-to-br ${opt.gradient} ${
-                      newColor === opt.value
-                        ? "ring-2 ring-[#1F2923] ring-offset-1"
-                        : "opacity-70"
-                    }`}
-                  />
-                ))}
+              <div className="space-y-1.5 pt-0.5">
+                <span className="block text-xs font-bold text-[var(--ink-secondary)]">
+                  Θέμα προφίλ:
+                </span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {PROFILE_AVATAR_OPTIONS.map((opt) => {
+                    const selected = newColor === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setNewColor(opt.value)}
+                        className={`rounded-xl border-2 px-2 py-2 text-center text-[11px] font-extrabold transition ${
+                          selected
+                            ? "border-[var(--btn-primary-border)] bg-[var(--surface-tinted)] text-[var(--ink-primary)] shadow-xs"
+                            : "border-[var(--border-soft)] bg-[var(--surface-card)] text-[var(--ink-secondary)]"
+                        }`}
+                      >
+                        <span
+                          className={`mx-auto mb-1 block h-3.5 w-3.5 rounded-full border border-black/20 bg-gradient-to-br ${opt.gradient}`}
+                        />
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
               <div className="flex gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setShowAddProfile(false)}
-                  className="min-h-[42px] rounded-xl border border-[#D7D2C5] bg-white px-3.5 text-xs font-semibold text-[#1F2923]"
+                  className="ghibli-btn-surface min-h-[42px] rounded-xl px-3.5 text-xs font-bold"
                 >
                   Ακύρωση
                 </button>
                 <button
                   type="submit"
                   disabled={addingProfile}
-                  className="min-h-[42px] flex-1 rounded-xl bg-gradient-to-r from-[#059669] to-[#0D9488] text-xs font-bold text-white disabled:opacity-60"
+                  className="ghibli-btn-primary min-h-[42px] flex-1 rounded-xl text-xs font-extrabold disabled:opacity-60"
                 >
                   {addingProfile ? "Δημιουργία..." : "Δημιουργία προφίλ"}
                 </button>
@@ -799,32 +902,31 @@ export default function SettingsPage() {
             {profilesList.map((p) => {
               const isMe = p.id === activeProfile.id;
               const isBusy = manageBusyId === p.id;
+              const themeOpt = getThemeOption(p.avatar_color);
               return (
                 <div
                   key={p.id}
-                  className="rounded-2xl border border-[#E4E0D6] bg-[#FAF9F5] p-3 space-y-2"
+                  className="ghibli-soft-box space-y-2 p-3"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex min-w-0 items-center gap-2.5">
                       <div
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${getAvatarGradient(
-                          p.avatar_color
-                        )} text-xs font-extrabold text-white`}
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 border-black/20 bg-gradient-to-br ${themeOpt.gradient} text-xs font-extrabold text-white`}
                       >
                         {p.name.slice(0, 2).toUpperCase()}
                       </div>
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-[#1F2923]">
+                        <p className="font-display truncate text-sm font-extrabold text-[var(--ink-primary)]">
                           {p.name} {isMe ? "(Εσείς)" : ""}
                         </p>
-                        <p className="truncate text-[11px] text-[#5F6F65]">
-                          {p.email || "Χωρίς email"}
+                        <p className="truncate text-[11px] font-medium text-[var(--ink-secondary)]">
+                          {p.email || "Χωρίς email"} · {themeOpt.label}
                         </p>
                       </div>
                     </div>
 
                     {activeProfile.is_owner && !p.is_owner && (
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex shrink-0 items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => {
@@ -832,7 +934,7 @@ export default function SettingsPage() {
                             setResetPinValue("");
                             setConfirmDeleteId(null);
                           }}
-                          className="rounded-xl border border-[#D7D2C5] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#1F2923]"
+                          className="ghibli-btn-surface rounded-xl px-2.5 py-1.5 text-[11px] font-bold"
                         >
                           Αλλαγή PIN
                         </button>
@@ -843,7 +945,7 @@ export default function SettingsPage() {
                             setConfirmDeleteId(confirmDeleteId === p.id ? null : p.id);
                             setResetTargetId(null);
                           }}
-                          className="flex h-8 w-8 items-center justify-center rounded-xl border border-red-200 bg-red-50 text-[#C2410C]"
+                          className="flex h-8 w-8 items-center justify-center rounded-xl border-2 border-[var(--accent-warm)]/40 bg-[var(--accent-warm-soft)] text-[var(--accent-warm-text)]"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -863,13 +965,13 @@ export default function SettingsPage() {
                           setResetPinValue(e.target.value.replace(/\D/g, ""))
                         }
                         placeholder="Νέο 4ψήφιο PIN"
-                        className="min-h-[40px] flex-1 rounded-xl border border-[#D7D2C5] bg-white px-3 text-xs tracking-widest focus:border-[#059669] focus:outline-none"
+                        className="ghibli-input min-h-[40px] flex-1 bg-[var(--surface-card)] px-3 text-xs tracking-widest"
                       />
                       <button
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleResetOtherPin(p.id)}
-                        className="min-h-[40px] rounded-xl bg-[#059669] px-3 text-xs font-bold text-white disabled:opacity-60"
+                        className="ghibli-btn-primary min-h-[40px] rounded-xl px-3 text-xs font-extrabold disabled:opacity-60"
                       >
                         Αποθήκευση
                       </button>
@@ -877,8 +979,8 @@ export default function SettingsPage() {
                   )}
 
                   {confirmDeleteId === p.id && (
-                    <div className="rounded-xl border border-red-200 bg-red-50 p-2.5 space-y-2">
-                      <p className="text-[11px] font-semibold text-[#9A3412]">
+                    <div className="space-y-2 rounded-xl border-2 border-[var(--accent-warm)]/45 bg-[var(--accent-warm-soft)] p-2.5">
+                      <p className="text-[11px] font-bold text-[var(--accent-warm-text)]">
                         Να διαγραφεί το προφίλ «{p.name}» και όλα τα φυτά του;
                       </p>
                       <div className="flex gap-2">
@@ -886,7 +988,7 @@ export default function SettingsPage() {
                           type="button"
                           disabled={isBusy}
                           onClick={() => setConfirmDeleteId(null)}
-                          className="min-h-[36px] flex-1 rounded-lg border border-[#D7D2C5] bg-white text-xs font-semibold text-[#1F2923]"
+                          className="ghibli-btn-surface min-h-[36px] flex-1 rounded-lg text-xs font-bold"
                         >
                           Ακύρωση
                         </button>
@@ -894,7 +996,7 @@ export default function SettingsPage() {
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleDeleteProfile(p.id)}
-                          className="min-h-[36px] flex-1 rounded-lg bg-[#C2410C] text-xs font-bold text-white"
+                          className="min-h-[36px] flex-1 rounded-lg border-2 border-[#7A1E12] bg-[var(--accent-warm)] text-xs font-extrabold text-white"
                         >
                           Ναι, διαγραφή
                         </button>
@@ -907,29 +1009,33 @@ export default function SettingsPage() {
           </div>
 
           {manageErr && (
-            <p className="text-xs font-semibold text-[#C2410C]">{manageErr}</p>
+            <p className="text-xs font-bold text-[var(--accent-warm-text)]">
+              {manageErr}
+            </p>
           )}
           {manageMsg && (
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-[#2D6A4F]">
-              <CheckCircle2 className="h-4 w-4" />
-              {manageMsg}
+            <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--btn-primary-bg)]">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span>{manageMsg}</span>
             </p>
           )}
         </section>
       )}
 
       {/* 4. Αλλαγή προσωπικού PIN */}
-      <section className="rounded-3xl border border-[#E4E0D6] bg-white p-4 shadow-xs">
+      <section className="ghibli-card p-4">
         <div className="mb-3 flex items-center gap-2">
-          <KeyRound className="h-5 w-5 text-[#2D6A4F]" />
-          <h2 className="text-base font-bold text-[#1F2923]">Αλλαγή κωδικού PIN</h2>
+          <KeyRound className="h-5 w-5 text-[var(--btn-primary-bg)]" />
+          <h2 className="font-display text-base font-extrabold text-[var(--ink-primary)]">
+            Αλλαγή κωδικού PIN
+          </h2>
         </div>
 
         <form onSubmit={handleChangePin} className="space-y-3">
           <div>
             <label
               htmlFor="current-pin"
-              className="block text-xs font-semibold text-[#5F6F65]"
+              className="block text-xs font-bold text-[var(--ink-secondary)]"
             >
               Τρέχων κωδικός PIN (4 ψηφία)
             </label>
@@ -942,14 +1048,14 @@ export default function SettingsPage() {
               value={currentPin}
               onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, ""))}
               placeholder="••••"
-              className="mt-1 min-h-[46px] w-full rounded-2xl border border-[#D7D2C5] bg-[#FAF9F5] px-4 text-base tracking-widest focus:border-[#2D6A4F] focus:bg-white focus:outline-none"
+              className="ghibli-input mt-1 min-h-[46px] w-full px-4 text-base tracking-widest"
             />
           </div>
 
           <div>
             <label
               htmlFor="new-pin"
-              className="block text-xs font-semibold text-[#5F6F65]"
+              className="block text-xs font-bold text-[var(--ink-secondary)]"
             >
               Νέος κωδικός PIN (4 ψηφία)
             </label>
@@ -962,14 +1068,14 @@ export default function SettingsPage() {
               value={newPin}
               onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ""))}
               placeholder="••••"
-              className="mt-1 min-h-[46px] w-full rounded-2xl border border-[#D7D2C5] bg-[#FAF9F5] px-4 text-base tracking-widest focus:border-[#2D6A4F] focus:bg-white focus:outline-none"
+              className="ghibli-input mt-1 min-h-[46px] w-full px-4 text-base tracking-widest"
             />
           </div>
 
           <div>
             <label
               htmlFor="confirm-pin"
-              className="block text-xs font-semibold text-[#5F6F65]"
+              className="block text-xs font-bold text-[var(--ink-secondary)]"
             >
               Επιβεβαίωση νέου PIN
             </label>
@@ -982,24 +1088,24 @@ export default function SettingsPage() {
               value={confirmPin}
               onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ""))}
               placeholder="••••"
-              className="mt-1 min-h-[46px] w-full rounded-2xl border border-[#D7D2C5] bg-[#FAF9F5] px-4 text-base tracking-widest focus:border-[#2D6A4F] focus:bg-white focus:outline-none"
+              className="ghibli-input mt-1 min-h-[46px] w-full px-4 text-base tracking-widest"
             />
           </div>
 
           {pinError && (
-            <p className="text-xs font-semibold text-[#C2410C]">{pinError}</p>
+            <p className="text-xs font-bold text-[var(--accent-warm-text)]">{pinError}</p>
           )}
           {pinMessage && (
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-[#2D6A4F]">
-              <CheckCircle2 className="h-4 w-4" />
-              {pinMessage}
+            <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--btn-primary-bg)]">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span>{pinMessage}</span>
             </p>
           )}
 
           <button
             type="submit"
             disabled={savingPin}
-            className="min-h-[48px] w-full rounded-2xl bg-gradient-to-r from-[#059669] to-[#0D9488] text-sm font-bold text-white shadow-sm shadow-emerald-700/20 transition active:scale-95 disabled:opacity-60"
+            className="ghibli-btn-primary min-h-[48px] w-full rounded-2xl text-sm font-extrabold disabled:opacity-60"
           >
             {savingPin ? "Αποθήκευση..." : "Αλλαγή PIN"}
           </button>
@@ -1007,16 +1113,18 @@ export default function SettingsPage() {
       </section>
 
       {/* 5. Αλλαγή προφίλ / Κλείδωμα */}
-      <section className="rounded-3xl border border-[#E4E0D6] bg-white p-4 shadow-xs">
-        <h2 className="text-base font-bold text-[#1F2923]">Αλλαγή προφίλ / Κλείδωμα</h2>
-        <p className="mt-1 text-xs text-[#5F6F65]">
+      <section className="ghibli-card p-4">
+        <h2 className="font-display text-base font-extrabold text-[var(--ink-primary)]">
+          Αλλαγή προφίλ / Κλείδωμα
+        </h2>
+        <p className="mt-1 text-xs font-medium text-[var(--ink-secondary)]">
           Η συσκευή παραμένει συνδεδεμένη στο προφίλ σας. Πατήστε παρακάτω για να
           κλειδώσετε ή να μπείτε σε άλλο προφίλ.
         </p>
         <button
           type="button"
           onClick={() => void lockApp()}
-          className="mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-[#D7D2C5] bg-[#FAF9F5] text-sm font-semibold text-[#1F2923] transition active:scale-95"
+          className="ghibli-btn-secondary mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl text-sm font-extrabold"
         >
           <Lock className="h-4 w-4" />
           Αλλαγή προφίλ / Κλείδωμα
@@ -1024,20 +1132,25 @@ export default function SettingsPage() {
       </section>
 
       {/* 6. Οδηγίες εγκατάστασης στο Android */}
-      <section className="rounded-3xl bg-gradient-to-br from-[#065F46] via-[#047857] to-[#0891B2] p-5 text-white shadow-lg">
-        <div className="flex items-center gap-2 text-white">
-          <Smartphone className="h-5 w-5" />
-          <h2 className="text-base font-extrabold">Εγκατάσταση στο κινητό Android</h2>
+      <section className="ghibli-hero relative overflow-hidden p-5">
+        <GhibliHeaderBackdrop theme={theme} />
+        <div className="relative z-10">
+          <div className="flex items-center gap-2 text-white">
+            <Smartphone className="h-5 w-5" />
+            <h2 className="font-display text-base font-extrabold">
+              Εγκατάσταση στο κινητό Android
+            </h2>
+          </div>
+          <ol className="mt-2.5 list-decimal space-y-1.5 pl-4 text-xs font-medium leading-relaxed text-white/95">
+            <li>Ανοίξτε την εφαρμογή από τον Chrome στο κινητό σας.</li>
+            <li>Πατήστε τις 3 τελείες (μενού) επάνω δεξιά.</li>
+            <li>
+              Επιλέξτε <strong>«Προσθήκη στην αρχική οθόνη»</strong> ή{" "}
+              <strong>«Εγκατάσταση εφαρμογής»</strong>.
+            </li>
+            <li>Θα ανοίγει σαν κανονική εφαρμογή σε πλήρη οθόνη!</li>
+          </ol>
         </div>
-        <ol className="mt-2.5 list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-white/95">
-          <li>Ανοίξτε την εφαρμογή από τον Chrome στο κινητό σας.</li>
-          <li>Πατήστε τις 3 τελείες (μενού) επάνω δεξιά.</li>
-          <li>
-            Επιλέξτε <strong>«Προσθήκη στην αρχική οθόνη»</strong> ή{" "}
-            <strong>«Εγκατάσταση εφαρμογής»</strong>.
-          </li>
-          <li>Θα ανοίγει σαν κανονική εφαρμογή σε πλήρη οθόνη!</li>
-        </ol>
       </section>
     </div>
   );

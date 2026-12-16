@@ -1,7 +1,15 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { MAX_PROFILES, ProfileLoginOption, PublicProfile } from "@/lib/types";
+import {
+  DEFAULT_PROFILE_THEME,
+  MAX_PROFILES,
+  PROFILE_AVATAR_OPTIONS,
+  ProfileAvatarColor,
+  ProfileLoginOption,
+  PublicProfile,
+  resolveProfileTheme,
+} from "@/lib/types";
 
 interface AuthStatus {
   loading: boolean;
@@ -18,6 +26,8 @@ interface AppContextValue {
   auth: AuthStatus;
   dueCount: number;
   setDueCount: React.Dispatch<React.SetStateAction<number>>;
+  theme: ProfileAvatarColor;
+  setTheme: (next: ProfileAvatarColor) => void;
   refreshAuth: () => Promise<void>;
   refreshDueCount: () => Promise<void>;
   lockApp: () => Promise<void>;
@@ -37,6 +47,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     currentProfile: null,
   });
   const [dueCount, setDueCount] = useState(0);
+  const [theme, setThemeState] = useState<ProfileAvatarColor>(DEFAULT_PROFILE_THEME);
+
+  const setTheme = useCallback((next: ProfileAvatarColor) => {
+    setThemeState(resolveProfileTheme(next));
+  }, []);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("fyta_theme");
+      if (saved) {
+        setThemeState(resolveProfileTheme(saved));
+      }
+    } catch {
+      // Αγνοούμε σιωπηλά αν δεν υπάρχει πρόσβαση στο localStorage
+    }
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem("fyta_theme", theme);
+    } catch {
+      // Αγνοούμε σιωπηλά
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    const themeOpt = PROFILE_AVATAR_OPTIONS.find((o) => o.value === theme);
+    if (meta && themeOpt) {
+      meta.setAttribute("content", themeOpt.themeColor);
+    }
+  }, [theme]);
 
   const refreshDueCount = useCallback(async () => {
     try {
@@ -76,6 +116,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         currentProfile: data.currentProfile ?? null,
       };
       setAuth(nextAuth);
+      if (nextAuth.currentProfile) {
+        setThemeState(resolveProfileTheme(nextAuth.currentProfile.avatar_color));
+      }
       if (nextAuth.authenticated) {
         void refreshDueCount();
       }
@@ -109,6 +152,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         auth,
         dueCount,
         setDueCount,
+        theme,
+        setTheme,
         refreshAuth,
         refreshDueCount,
         lockApp,

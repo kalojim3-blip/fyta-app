@@ -27,8 +27,17 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   viewportFit: "cover",
-  themeColor: "#047857",
+  themeColor: "#2D8A56",
 };
+
+const THEME_INIT_SCRIPT = `
+try {
+  var saved = localStorage.getItem("fyta_theme");
+  if (saved === "emerald" || saved === "amber" || saved === "sky") {
+    document.documentElement.dataset.theme = saved;
+  }
+} catch (e) {}
+`;
 
 export default function RootLayout({
   children,
@@ -36,10 +45,23 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="el">
+    <html lang="el" data-theme="emerald" suppressHydrationWarning>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Playpen+Sans:wght@600;700;800&family=Ubuntu:wght@400;500;700&display=swap"
+        />
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-dvh antialiased">
         <PwaRegister />
-        <div className="mx-auto min-h-dvh max-w-[460px] bg-[#F4F6F5] shadow-xl shadow-stone-900/10">
+        <div className="mx-auto min-h-dvh max-w-[460px] bg-[var(--bg-page)] shadow-2xl shadow-stone-900/15 sm:border-x-2 sm:border-[var(--ink-border)]/20">
           <AppProvider>
             <AuthGate>{children}</AuthGate>
           </AppProvider>

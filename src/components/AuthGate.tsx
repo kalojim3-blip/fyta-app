@@ -2,9 +2,10 @@
 
 import React from "react";
 import { usePathname } from "next/navigation";
-import { Database, Leaf, RefreshCw } from "lucide-react";
+import { Database, RefreshCw } from "lucide-react";
 import { useAppContext } from "./AppContext";
 import { BottomNav } from "./BottomNav";
+import { CartoonPlantIcon } from "./GhibliScene";
 import { PinScreen } from "./PinScreen";
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
@@ -14,10 +15,15 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   if (auth.loading) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-3 px-6 text-center">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#2D6A4F] text-[#F7F5F0]">
-          <Leaf className="h-7 w-7 animate-pulse" />
+        <div className="ghibli-card-strong animate-float-slow flex h-20 w-20 items-center justify-center bg-[var(--surface-tinted)]">
+          <CartoonPlantIcon className="h-12 w-12" />
         </div>
-        <p className="text-sm font-medium text-[#5F6F65]">Φόρτωση εφαρμογής...</p>
+        <p className="font-display text-base font-bold text-[var(--ink-primary)]">
+          Φόρτωση κήπου...
+        </p>
+        <p className="text-xs font-medium text-[var(--ink-secondary)]">
+          Ετοιμάζουμε τα φυτά σας
+        </p>
       </div>
     );
   }
@@ -25,14 +31,14 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   if (!auth.configured) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center px-6 text-center">
-        <div className="w-full rounded-3xl border border-[#E4E0D6] bg-white p-6 shadow-xs">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E9F3EC] text-[#2D6A4F]">
+        <div className="ghibli-card w-full p-6">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-[var(--ink-border)]/30 bg-[var(--surface-tinted)] text-[var(--btn-primary-bg)]">
             <Database className="h-7 w-7" />
           </div>
-          <h1 className="text-xl font-bold text-[#1F2923]">
+          <h1 className="font-display text-xl font-bold text-[var(--ink-primary)]">
             Εκκρεμεί η σύνδεση βάσης δεδομένων
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-[#5F6F65]">
+          <p className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)]">
             Η εφαρμογή είναι έτοιμη. Μόλις αποθηκευτούν τα κλειδιά της Supabase στο τοπικό
             αρχείο ρυθμίσεων και τρέξει ο πίνακας της βάσης, θα μπορέσετε να ορίσετε το
             PIN σας.
@@ -40,7 +46,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => void refreshAuth()}
-            className="mt-5 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2D6A4F] px-5 font-semibold text-white transition active:scale-[0.99]"
+            className="ghibli-btn-primary mt-5 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl px-5 font-bold"
           >
             <RefreshCw className="h-4 w-4" />
             Έλεγχος σύνδεσης ξανά

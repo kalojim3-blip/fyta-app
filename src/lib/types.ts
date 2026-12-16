@@ -1,48 +1,72 @@
 export const MAX_PROFILES = 5;
 
-export type ProfileAvatarColor = "emerald" | "amber" | "violet" | "sky" | "rose";
+export type ProfileAvatarColor = "emerald" | "amber" | "sky";
+
+export const DEFAULT_PROFILE_THEME: ProfileAvatarColor = "emerald";
+
+export function resolveProfileTheme(raw: unknown): ProfileAvatarColor {
+  if (typeof raw === "string") {
+    const val = raw.trim().toLowerCase();
+    if (val === "amber" || val === "sky" || val === "emerald") {
+      return val;
+    }
+  }
+  return DEFAULT_PROFILE_THEME;
+}
 
 export const PROFILE_AVATAR_OPTIONS: ReadonlyArray<{
   value: ProfileAvatarColor;
   label: string;
+  subtitle: string;
+  isDefault?: boolean;
   gradient: string;
+  themeColor: string;
+  previewBg: string;
+  previewCard: string;
+  previewButton: string;
+  previewInk: string;
   badgeBg: string;
   badgeText: string;
 }> = [
   {
     value: "emerald",
-    label: "Σμαραγδί",
-    gradient: "from-[#059669] to-[#0D9488]",
-    badgeBg: "bg-[#E6F7F1]",
-    badgeText: "text-[#065F46]",
+    label: "Βοτανικός Κήπος",
+    subtitle: "Ζεστό κρεμ & πράσινο λιβαδιού",
+    isDefault: true,
+    gradient: "from-[#2D8A56] via-[#3FA367] to-[#5EBC7B]",
+    themeColor: "#2D8A56",
+    previewBg: "#FFF8E7",
+    previewCard: "#FFFDF6",
+    previewButton: "#349B5F",
+    previewInk: "#1F3322",
+    badgeBg: "bg-[#E3F5E4]",
+    badgeText: "text-[#1F5E3A]",
   },
   {
     value: "amber",
-    label: "Κεχριμπαρί",
-    gradient: "from-[#EA580C] to-[#D97706]",
-    badgeBg: "bg-amber-50",
-    badgeText: "text-amber-800",
-  },
-  {
-    value: "violet",
-    label: "Βιολετί",
-    gradient: "from-[#6D28D9] to-[#4F46E5]",
-    badgeBg: "bg-violet-50",
-    badgeText: "text-violet-800",
+    label: "Ζεστό Απόγευμα",
+    subtitle: "Ηλιοβασίλεμα, τερακότα & θαλπωρή",
+    gradient: "from-[#D45534] via-[#E67242] to-[#F39A4A]",
+    themeColor: "#D45534",
+    previewBg: "#FDF1DF",
+    previewCard: "#FFF9F0",
+    previewButton: "#DF643B",
+    previewInk: "#3A2418",
+    badgeBg: "bg-[#FFE4CC]",
+    badgeText: "text-[#8F341D]",
   },
   {
     value: "sky",
-    label: "Γαλάζιο",
-    gradient: "from-[#0284C7] to-[#2563EB]",
-    badgeBg: "bg-sky-50",
-    badgeText: "text-sky-800",
-  },
-  {
-    value: "rose",
-    label: "Τριανταφυλλί",
-    gradient: "from-[#BE185D] to-[#E11D48]",
-    badgeBg: "bg-rose-50",
-    badgeText: "text-rose-800",
+    label: "Ουρανός & Λιβάδι",
+    subtitle: "Φωτεινός ουρανός & συννεφάκια",
+    gradient: "from-[#2680C2] via-[#3E9EDB] to-[#6BC3F0]",
+    themeColor: "#2680C2",
+    previewBg: "#F3FAFF",
+    previewCard: "#FFFFFF",
+    previewButton: "#2D8ED0",
+    previewInk: "#1B3147",
+    badgeBg: "bg-[#DCF1FC]",
+    badgeText: "text-[#1B5B8C]",
   },
 ];
 

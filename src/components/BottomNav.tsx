@@ -46,25 +46,25 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Κύρια πλοήγηση"
-      className="fixed bottom-0 left-1/2 z-40 w-full max-w-[460px] -translate-x-1/2 border-t border-[#DCE5E0] bg-white/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-md"
+      className="fixed bottom-0 left-1/2 z-40 w-full max-w-[460px] -translate-x-1/2 border-t-2 border-[var(--ink-border)]/25 bg-[var(--nav-bg)]/95 px-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-md"
     >
-      <div className="grid grid-cols-4 gap-1">
+      <div className="grid grid-cols-4 gap-1.5">
         {items.map((item) => {
           const Icon = item.icon;
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={`relative flex min-h-[52px] flex-col items-center justify-center rounded-2xl px-1 py-1 text-xs font-semibold transition ${
+              className={`relative flex min-h-[52px] flex-col items-center justify-center rounded-2xl px-1 py-1 text-xs font-bold transition ${
                 item.active
-                  ? "bg-gradient-to-r from-[#059669] to-[#0D9488] text-white shadow-sm shadow-emerald-700/25"
-                  : "text-[#52635A] active:bg-[#EAF1EE]"
+                  ? "border-2 border-[var(--btn-primary-border)] bg-[var(--nav-active-bg)] text-[var(--nav-active-text)] shadow-[0_3px_0_var(--nav-active-shadow)]"
+                  : "border-2 border-transparent text-[var(--ink-secondary)] active:bg-[var(--surface-soft)]"
               }`}
             >
               <div className="relative">
-                <Icon className="h-5 w-5" strokeWidth={item.active ? 2.4 : 2} />
+                <Icon className="h-5 w-5" strokeWidth={item.active ? 2.5 : 2.1} />
                 {item.badge !== null && (
-                  <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#C2410C] px-1 text-[10px] font-bold text-white">
+                  <span className="absolute -right-3 -top-2 flex h-5 min-w-[20px] items-center justify-center rounded-full border-2 border-white bg-[var(--accent-warm)] px-1 text-[10px] font-extrabold text-white shadow-xs">
                     {item.badge}
                   </span>
                 )}
