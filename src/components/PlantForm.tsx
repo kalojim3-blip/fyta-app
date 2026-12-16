@@ -36,7 +36,7 @@ interface PlantFormProps {
 
 export function PlantForm({ mode, initialPlant }: PlantFormProps) {
   const router = useRouter();
-  const { theme, refreshDueCount } = useAppContext();
+  const { theme, upsertPlant } = useAppContext();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [name, setName] = useState(initialPlant?.name ?? "");
@@ -191,9 +191,8 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
         return;
       }
 
-      await refreshDueCount();
+      upsertPlant(data.plant);
       router.push(`/plants/${data.plant.id}`);
-      router.refresh();
     } catch {
       setError("Πρόβλημα σύνδεσης. Δοκιμάστε ξανά.");
       setSubmitting(false);
@@ -504,7 +503,7 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
               <Sparkles className="h-4 w-4" />
               Έξυπνη πρόταση ποτίσματος ({livePlan.seasonLabel})
             </span>
-            <span className="rounded-full border border-white/40 bg-white/25 px-2.5 py-0.5 text-xs font-extrabold backdrop-blur-sm">
+            <span className="rounded-full border border-white/40 bg-white/25 px-2.5 py-0.5 text-xs font-extrabold">
               Κάθε {livePlan.frequencyDays} ημέρες
             </span>
           </div>

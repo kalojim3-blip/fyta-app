@@ -235,6 +235,8 @@ export async function updateProfileSafely(
   return { data: null, error: { message: "Update retry exhausted" }, avatarColumnMissing };
 }
 
+let orphanPlantsSyncDone = false;
+
 /**
  * Φορτώνει όλα τα προφίλ χρηστών και φροντίζει για την ομαλή μετανάστευση από την παλιά δομή 1 χρήστη.
  */
@@ -292,16 +294,24 @@ export async function loadProfilesState(supabase: SupabaseClient): Promise<{
           .from("plants")
           .update({ profile_id: ownerRow.id })
           .is("profile_id", null);
+        orphanPlantsSyncDone = true;
       }
     }
   } else {
     const owner = profiles.find((p) => p.is_owner) ?? profiles[0];
     if (owner) {
-      // Σύνδεση τυχόν ορφανών φυτών με το κύριο προφίλ
-      await supabase
-        .from("plants")
-        .update({ profile_id: owner.id })
-        .is("profile_id", null);
+      // Σύνδεση τυχόν ορφανών φυτών μόνο μία φορά ανά lifecycle (χωρίς καθυστέρηση σε κάθε φόρτωση)
+      if (!orphanPlantsSyncDone) {
+        orphanPlantsSyncDone = true;
+        void supabase
+          .from("plants")
+          .update({ profile_id: owner.id })
+          .is("profile_id", null)
+          .then(
+            () => undefined,
+            () => undefined
+          );
+      }
 
       // Μία φορά: αν το email του owner έμεινε null από SQL migration, συμπληρώνουμε το env NOTIFICATION_EMAIL
       if (owner.email === null) {
@@ -331,7 +341,10 @@ export async function loadProfilesState(supabase: SupabaseClient): Promise<{
 /**
  * Επαληθεύει το session cookie και επιστρέφει το ενεργό προφίλ του συνδεδεμένου χρήστη.
  */
-export async function resolveAuthenticatedProfile(supabase: SupabaseClient): Promise<{
+export async function resolveAuthenticatedProfile(
+  supabase: SupabaseClient,
+  options?: { includeAllProfiles?: boolean }
+): Promise<{
   authenticated: boolean;
   schemaReady: boolean;
   profile: ProfileRow | null;
@@ -344,6 +357,45 @@ export async function resolveAuthenticatedProfile(supabase: SupabaseClient): Pro
       schemaReady: true,
       profile: null,
       profiles: [],
+    };
+  }
+
+  const includeAllProfiles = options?.includeAllProfiles ?? true;
+
+  if (!includeAllProfiles && session.profileId) {
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", session.profileId)
+      .maybeSingle();
+
+    if (error) {
+      if (isMissingProfilesSchemaError(error)) {
+        return {
+          authenticated: true,
+          schemaReady: false,
+          profile: null,
+          profiles: [],
+        };
+      }
+      throw new Error("Αδυναμία ανάγνωσης προφίλ από τη βάση δεδομένων.");
+    }
+
+    if (!data) {
+      return {
+        authenticated: false,
+        schemaReady: true,
+        profile: null,
+        profiles: [],
+      };
+    }
+
+    const matched = normalizeProfileRow(data as Record<string, unknown>);
+    return {
+      authenticated: true,
+      schemaReady: true,
+      profile: matched,
+      profiles: [matched],
     };
   }
 

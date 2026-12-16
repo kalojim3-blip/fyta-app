@@ -110,7 +110,7 @@ export function ThemeMusicPlayer() {
     <div
       role="region"
       aria-label="Έλεγχος μουσικής θέματος"
-      className="sticky top-0 z-40 flex items-center justify-between gap-2 border-b-2 border-[var(--ink-border)]/40 bg-[var(--nav-bg)]/95 px-3.5 py-1.5 backdrop-blur-md"
+      className="sticky top-0 z-40 flex items-center justify-between gap-2 border-b-2 border-[var(--ink-border)]/40 bg-[var(--nav-bg)] px-3.5 py-1.5"
     >
       <div className="flex min-w-0 items-center gap-2">
         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[var(--ink-border)]/40 bg-[var(--surface-tinted)] text-[var(--btn-primary-bg)]">

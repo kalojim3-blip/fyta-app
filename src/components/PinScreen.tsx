@@ -1,11 +1,16 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { ArrowLeft, Delete, Lock, UserPlus } from "lucide-react";
 import { useAppContext, useLuffyScreen } from "@/components/AppContext";
 import { CartoonPlantIcon, GhibliHeaderBackdrop } from "@/components/GhibliScene";
-import { NewUserWizard } from "@/components/NewUserWizard";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
+
+const NewUserWizard = dynamic(
+  () => import("@/components/NewUserWizard").then((m) => m.NewUserWizard),
+  { ssr: false }
+);
 import {
   MAX_PROFILES,
   PROFILE_AVATAR_OPTIONS,
@@ -179,7 +184,7 @@ export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
           <div className="ghibli-hero relative overflow-hidden p-5 text-center">
             <GhibliHeaderBackdrop theme={theme} />
             <div className="relative z-10 flex flex-col items-center">
-              <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-white/60 bg-white/25 backdrop-blur-sm">
+              <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-white/60 bg-white/25">
                 <CartoonPlantIcon className="h-9 w-9" />
               </div>
               <h1 className="font-display text-2xl font-extrabold tracking-tight text-white">

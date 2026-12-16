@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ChevronRight,
@@ -23,10 +23,16 @@ import { formatGreekDate } from "@/lib/dates";
 import { LOCATION_LABELS, PlantWithMeta } from "@/lib/types";
 
 export default function TodayPage() {
-  const { auth, theme, setDueCount } = useAppContext();
-  const [plants, setPlants] = useState<PlantWithMeta[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    auth,
+    theme,
+    plants,
+    plantsLoading,
+    plantsLoaded,
+    plantsError,
+    refreshPlants,
+    upsertPlant,
+  } = useAppContext();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -35,32 +41,11 @@ export default function TodayPage() {
     setTimeout(() => setToast(null), 3500);
   };
 
-  const loadPlants = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/plants", { cache: "no-store" });
-      const data = (await res.json()) as {
-        plants?: PlantWithMeta[];
-        error?: string;
-      };
-      if (!res.ok) {
-        setError(data.error || "Δεν ήταν δυνατή η φόρτωση των φυτών.");
-        return;
-      }
-      const list = data.plants ?? [];
-      setPlants(list);
-      setDueCount(list.filter((p) => p.is_due_today).length);
-    } catch {
-      setError("Πρόβλημα σύνδεσης. Δοκιμάστε ξανά.");
-    } finally {
-      setLoading(false);
-    }
-  }, [setDueCount]);
-
   useEffect(() => {
-    void loadPlants();
-  }, [loadPlants]);
+    if (!plantsLoaded && !plantsLoading) {
+      void refreshPlants();
+    }
+  }, [plantsLoaded, plantsLoading, refreshPlants]);
 
   const handleAction = async (plantId: string, action: "water" | "moist") => {
     setBusyId(plantId);
@@ -80,11 +65,7 @@ export default function TodayPage() {
         return;
       }
 
-      setPlants((prev) => {
-        const next = prev.map((p) => (p.id === plantId ? data.plant! : p));
-        setDueCount(next.filter((p) => p.is_due_today).length);
-        return next;
-      });
+      upsertPlant(data.plant);
       showToast(data.message || "Ενημερώθηκε!");
     } catch {
       showToast("Πρόβλημα σύνδεσης.");
@@ -92,6 +73,9 @@ export default function TodayPage() {
       setBusyId(null);
     }
   };
+
+  const loading = !plantsLoaded && plantsLoading;
+  const error = !plantsLoaded ? plantsError : null;
 
   const duePlants = plants.filter((p) => p.is_due_today);
   const upcomingPlants = plants
@@ -127,7 +111,7 @@ export default function TodayPage() {
               {auth.currentProfile && (
                 <Link
                   href="/settings"
-                  className="inline-flex items-center gap-1.5 rounded-full border-2 border-white/50 bg-white/25 px-3 py-1 text-xs font-bold text-white backdrop-blur-sm transition active:scale-95"
+                  className="inline-flex items-center gap-1.5 rounded-full border-2 border-white/50 bg-white/25 px-3 py-1 text-xs font-bold text-white transition active:scale-95"
                 >
                   <ProfileAvatar
                     icon={auth.currentProfile.avatar_icon}
@@ -137,7 +121,7 @@ export default function TodayPage() {
                 </Link>
               )}
               {seasonLabel && (
-                <div className="inline-flex items-center gap-1.5 rounded-full border-2 border-white/40 bg-white/20 px-3 py-1 text-xs font-bold text-white backdrop-blur-sm">
+                <div className="inline-flex items-center gap-1.5 rounded-full border-2 border-white/40 bg-white/25 px-3 py-1 text-xs font-bold text-white">
                   <SunSnow className="h-3.5 w-3.5" />
                   <span>Εποχή: {seasonLabel}</span>
                 </div>
@@ -170,7 +154,7 @@ export default function TodayPage() {
           <p className="text-sm font-bold text-[var(--accent-warm-text)]">{error}</p>
           <button
             type="button"
-            onClick={() => void loadPlants()}
+            onClick={() => void refreshPlants()}
             className="ghibli-btn-primary mt-3 min-h-[44px] rounded-2xl px-5 text-sm font-bold"
           >
             Δοκιμή ξανά
@@ -180,7 +164,7 @@ export default function TodayPage() {
         <div className="ghibli-hero relative overflow-hidden p-7 text-center">
           <GhibliHeaderBackdrop theme={theme} />
           <div className="relative z-10">
-            <div className="mx-auto mb-3 flex h-20 w-24 items-center justify-center rounded-3xl border-2 border-white/50 bg-white/20 p-2 backdrop-blur-sm">
+            <div className="mx-auto mb-3 flex h-20 w-24 items-center justify-center rounded-3xl border-2 border-white/50 bg-white/25 p-2">
               <CartoonAllDoneScene className="h-16 w-20" />
             </div>
             <h2 className="font-display text-xl font-extrabold text-white">
@@ -213,7 +197,7 @@ export default function TodayPage() {
               <div className="ghibli-hero relative overflow-hidden p-6 text-center">
                 <GhibliHeaderBackdrop theme={theme} />
                 <div className="relative z-10">
-                  <div className="mx-auto flex h-20 w-24 items-center justify-center rounded-3xl border-2 border-white/50 bg-white/20 p-1.5 backdrop-blur-sm">
+                  <div className="mx-auto flex h-20 w-24 items-center justify-center rounded-3xl border-2 border-white/50 bg-white/25 p-1.5">
                     <CartoonAllDoneScene className="h-16 w-20" />
                   </div>
                   <p className="font-display mt-2.5 text-lg font-extrabold text-white">
@@ -243,6 +227,8 @@ export default function TodayPage() {
                           <img
                             src={plant.photo_url}
                             alt={plant.name}
+                            loading="lazy"
+                            decoding="async"
                             className="h-18 w-18 shrink-0 rounded-2xl border-2 border-[var(--border-soft)] object-cover"
                           />
                         ) : (
@@ -356,6 +342,8 @@ export default function TodayPage() {
                         <img
                           src={plant.photo_url}
                           alt={plant.name}
+                          loading="lazy"
+                          decoding="async"
                           className="h-11 w-11 shrink-0 rounded-xl border border-[var(--border-soft)] object-cover"
                         />
                       ) : (

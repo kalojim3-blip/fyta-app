@@ -9,6 +9,11 @@ import {
   LuffyDisneyCanvasHandle,
 } from "@/components/LuffyDisneyCanvas";
 import {
+  detectBrowserDevicePerf,
+  DevicePerfProfile,
+  evaluateDevicePerf,
+} from "@/lib/device-perf";
+import {
   getLuffyHint,
   getLuffyReactionBubble,
   getLuffyReactionMeta,
@@ -113,6 +118,36 @@ export function LuffyStage() {
   const actorRef = useRef<HTMLDivElement | null>(null);
   const bubbleRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<LuffyDisneyCanvasHandle | null>(null);
+  const [perfProfile, setPerfProfile] = useState<DevicePerfProfile>(() =>
+    evaluateDevicePerf({})
+  );
+  const perfRef = useRef(perfProfile);
+  perfRef.current = perfProfile;
+
+  const metricsRef = useRef({
+    stageLeft: 0,
+    stageWidth: 360,
+    stageHeight: 740,
+    floorY: 660,
+  });
+
+  const measureStage = useCallback(() => {
+    if (typeof window === "undefined") return;
+    const rect = stageRef.current?.getBoundingClientRect();
+    const stageLeft = rect?.left ?? 0;
+    const stageWidth = rect?.width || Math.min(window.innerWidth, 460);
+    const stageHeight = rect?.height || window.innerHeight;
+    metricsRef.current = {
+      stageLeft,
+      stageWidth,
+      stageHeight,
+      floorY: getFloorY(stageHeight),
+    };
+  }, []);
+
+  useEffect(() => {
+    setPerfProfile(detectBrowserDevicePerf());
+  }, []);
 
   const [bubbleOpen, setBubbleOpen] = useState(true);
   const [hintIndex, setHintIndex] = useState(0);
@@ -297,7 +332,9 @@ export function LuffyStage() {
           return;
         }
 
-        const targets = findSniffTargets(stageLeft, stageWidth, floorY);
+        const targets = perfRef.current.luffyAllowCardJump
+          ? findSniffTargets(stageLeft, stageWidth, floorY)
+          : [];
         if (targets.length > 0 && Math.random() < 0.36) {
           const card = targets[Math.floor(Math.random() * targets.length)];
           const destX = clamp(
@@ -379,9 +416,12 @@ export function LuffyStage() {
     []
   );
 
-  // Screen change: reset hint bubble & bring Luffy back promptly if away
+  // Screen change: reset hint bubble, re-measure stage & bring Luffy back promptly if away
   useEffect(() => {
     if (!luffyVisible) return;
+
+    measureStage();
+    const navTimer = setTimeout(measureStage, 150);
 
     setHintIndex(0);
     setReactionBadge(null);
@@ -390,15 +430,15 @@ export function LuffyStage() {
     scheduleBubbleAutoHide(5500);
 
     const sim = simRef.current;
-    if (sim.state === "away" && stageRef.current) {
-      const rect = stageRef.current.getBoundingClientRect();
-      const stageWidth = rect.width || Math.min(window.innerWidth, 460);
-      const stageHeight = rect.height || window.innerHeight;
-      enterState("entering", stageWidth, getFloorY(stageHeight), rect.left);
+    if (sim.state === "away") {
+      const { stageWidth, floorY, stageLeft } = metricsRef.current;
+      enterState("entering", stageWidth, floorY, stageLeft);
     }
-  }, [activeScreen, luffyVisible, enterState, scheduleBubbleAutoHide]);
 
-  // Main 60fps loop
+    return () => clearTimeout(navTimer);
+  }, [activeScreen, pathname, luffyVisible, enterState, scheduleBubbleAutoHide, measureStage]);
+
+  // Main animation loop (adapts cleanly on low-end phones without layout thrashing)
   useEffect(() => {
     if (!luffyVisible) return;
 
@@ -408,10 +448,10 @@ export function LuffyStage() {
     const sim = simRef.current;
     sim.reducedMotion = Boolean(reducedMotion);
 
-    const rectInit = stageRef.current?.getBoundingClientRect();
-    const initWidth = rectInit?.width || Math.min(window.innerWidth, 460);
-    const initHeight = rectInit?.height || window.innerHeight;
-    const initFloorY = getFloorY(initHeight);
+    measureStage();
+    const initMetrics = metricsRef.current;
+    const initWidth = initMetrics.stageWidth;
+    const initFloorY = initMetrics.floorY;
 
     if (reducedMotion) {
       sim.x = initWidth - 78;
@@ -423,10 +463,14 @@ export function LuffyStage() {
       sim.walkTargetX = clamp(initWidth * 0.65, 76, initWidth - 76);
     }
 
+    const handleResize = () => {
+      measureStage();
+    };
+    window.addEventListener("resize", handleResize, { passive: true });
+
     const handleScroll = () => {
-      if (!stageRef.current || sim.reducedMotion) return;
-      const r = stageRef.current.getBoundingClientRect();
-      const fl = getFloorY(r.height || window.innerHeight);
+      if (!perfRef.current.luffyAllowCardJump || sim.reducedMotion) return;
+      const fl = metricsRef.current.floorY;
       if (sim.y < fl - 14 && sim.state !== "jumping" && sim.state !== "away") {
         sim.state = "jumping";
         sim.stateElapsed = 0;
@@ -438,9 +482,11 @@ export function LuffyStage() {
         sim.stateDuration = 0.65;
       }
     };
-    window.addEventListener("scroll", handleScroll, { passive: true });
+    if (perfProfile.luffyAllowCardJump) {
+      window.addEventListener("scroll", handleScroll, { passive: true });
+    }
 
-    const MIN_FRAME_MS = 32;
+    const MIN_FRAME_MS = perfProfile.luffyFrameIntervalMs;
     let raf = 0;
     let lastTs = performance.now();
 
@@ -460,12 +506,7 @@ export function LuffyStage() {
       sim.globalTime += dt;
       sim.stateElapsed += dt;
 
-      const stageRect = stageRef.current?.getBoundingClientRect();
-      const stageLeft = stageRect?.left ?? 0;
-      const stageWidth =
-        stageRect?.width || Math.min(window.innerWidth, 460);
-      const stageHeight = stageRect?.height || window.innerHeight;
-      const floorY = getFloorY(stageHeight);
+      const { stageLeft, stageWidth, floorY } = metricsRef.current;
 
       if (!sim.reducedMotion) {
         if (sim.state === "entering" || sim.state === "walking") {
@@ -666,9 +707,12 @@ export function LuffyStage() {
 
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("resize", handleResize);
+      if (perfProfile.luffyAllowCardJump) {
+        window.removeEventListener("scroll", handleScroll);
+      }
     };
-  }, [luffyVisible, enterState, spawnTempProp]);
+  }, [luffyVisible, enterState, spawnTempProp, measureStage, perfProfile]);
 
   useEffect(() => {
     return () => {
@@ -684,10 +728,8 @@ export function LuffyStage() {
 
   const handleTapLuffy = () => {
     const sim = simRef.current;
-    const stageRect = stageRef.current?.getBoundingClientRect();
-    const stageWidth = stageRect?.width || Math.min(window.innerWidth, 460);
-    const stageHeight = stageRect?.height || window.innerHeight;
-    const floorY = getFloorY(stageHeight);
+    measureStage();
+    const { stageWidth, floorY, stageLeft } = metricsRef.current;
 
     const nextAction = getNextLuffyReaction(lastTapActionRef.current);
     lastTapActionRef.current = nextAction;
@@ -712,7 +754,7 @@ export function LuffyStage() {
       stateMap[nextAction],
       stageWidth,
       floorY,
-      stageRect?.left ?? 0
+      stageLeft
     );
     playLuffySound(nextAction, luffyMuted);
 
@@ -860,7 +902,7 @@ export function LuffyStage() {
           ref={bubbleRef}
           role="status"
           aria-live="polite"
-          className="pointer-events-auto absolute left-0 top-0 w-[224px] rounded-2xl border-2 border-[var(--ink-border)]/50 bg-[var(--surface-card)]/95 px-3 py-2 text-[var(--ink-primary)] shadow-[0_4px_0_var(--shadow-hard)] backdrop-blur-sm transition-opacity duration-200"
+          className="pointer-events-auto absolute left-0 top-0 w-[224px] rounded-2xl border-2 border-[var(--ink-border)]/50 bg-[var(--surface-card)] px-3 py-2 text-[var(--ink-primary)] shadow-[0_4px_0_var(--shadow-hard)] transition-opacity duration-200"
         >
           <div className="mb-1 flex items-center justify-between gap-1.5">
             <span
@@ -919,7 +961,11 @@ export function LuffyStage() {
           title="Ακούμπησε τον Luffy!"
           className="block h-full w-full cursor-pointer rounded-3xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--btn-primary-bg)]"
         >
-          <LuffyDisneyCanvas ref={canvasRef} className="h-full w-full" />
+          <LuffyDisneyCanvas
+            ref={canvasRef}
+            maxDpr={perfProfile.luffyMaxDpr}
+            className="h-full w-full"
+          />
         </button>
       </div>
     </div>

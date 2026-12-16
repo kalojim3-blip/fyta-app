@@ -3,12 +3,13 @@ import {
   computeInitialCheckDate,
   deletePlantPhoto,
   hydratePlant,
+  loadHydratedPlantsForProfile,
   parseRequestPlantInput,
   uploadPlantPhoto,
 } from "@/lib/plants-server";
 import { resolveAuthenticatedProfile } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
-import { PlantRow, WateringLogRow } from "@/lib/types";
+import { PlantRow } from "@/lib/types";
 
 export async function GET() {
   if (!isSupabaseConfigured()) {
@@ -19,57 +20,17 @@ export async function GET() {
   }
 
   const supabase = getSupabaseAdmin();
-  const auth = await resolveAuthenticatedProfile(supabase);
+  const auth = await resolveAuthenticatedProfile(supabase, {
+    includeAllProfiles: false,
+  });
 
   if (!auth.authenticated) {
     return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
   }
 
   try {
-    let query = supabase
-      .from("plants")
-      .select("*")
-      .order("next_check_date", { ascending: true })
-      .order("created_at", { ascending: false });
-
-    if (auth.schemaReady && auth.profile) {
-      query = query.eq("profile_id", auth.profile.id);
-    }
-
-    const { data: plantsData, error: plantsError } = await query;
-
-    if (plantsError) {
-      return NextResponse.json(
-        { error: "Αδυναμία φόρτωσης φυτών από τη βάση δεδομένων." },
-        { status: 500 }
-      );
-    }
-
-    const plants = (plantsData ?? []) as PlantRow[];
-    const plantIds = plants.map((p) => p.id);
-
-    const logsByPlant = new Map<string, WateringLogRow[]>();
-    if (plantIds.length > 0) {
-      const { data: logsData } = await supabase
-        .from("watering_logs")
-        .select("id, plant_id, action, amount_ml, watered_at, notes")
-        .in("plant_id", plantIds)
-        .in("action", ["watered", "manual_watered"])
-        .order("watered_at", { ascending: false });
-
-      for (const row of (logsData ?? []) as WateringLogRow[]) {
-        const list = logsByPlant.get(row.plant_id) ?? [];
-        if (list.length < 5) {
-          list.push(row);
-          logsByPlant.set(row.plant_id, list);
-        }
-      }
-    }
-
-    const hydrated = await Promise.all(
-      plants.map((plant) => hydratePlant(supabase, plant, logsByPlant.get(plant.id) ?? []))
-    );
-
+    const profileId = auth.schemaReady && auth.profile ? auth.profile.id : null;
+    const hydrated = await loadHydratedPlantsForProfile(supabase, profileId);
     return NextResponse.json({ plants: hydrated });
   } catch {
     return NextResponse.json(
@@ -88,7 +49,9 @@ export async function POST(req: Request) {
   }
 
   const supabase = getSupabaseAdmin();
-  const auth = await resolveAuthenticatedProfile(supabase);
+  const auth = await resolveAuthenticatedProfile(supabase, {
+    includeAllProfiles: false,
+  });
 
   if (!auth.authenticated) {
     return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });

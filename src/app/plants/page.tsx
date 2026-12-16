@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, Loader2, MapPin, Plus, Search } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
@@ -9,34 +9,21 @@ import { formatGreekDate } from "@/lib/dates";
 import {
   LOCATION_LABELS,
   PlantLocation,
-  PlantWithMeta,
   POT_SIZE_OPTIONS,
 } from "@/lib/types";
 
 export default function PlantsListPage() {
-  const { setDueCount } = useAppContext();
-  const [plants, setPlants] = useState<PlantWithMeta[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { plants, plantsLoading, plantsLoaded, refreshPlants } = useAppContext();
   const [query, setQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState<"all" | PlantLocation>("all");
 
-  const loadPlants = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/plants", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = (await res.json()) as { plants?: PlantWithMeta[] };
-      const list = data.plants ?? [];
-      setPlants(list);
-      setDueCount(list.filter((p) => p.is_due_today).length);
-    } finally {
-      setLoading(false);
-    }
-  }, [setDueCount]);
-
   useEffect(() => {
-    void loadPlants();
-  }, [loadPlants]);
+    if (!plantsLoaded && !plantsLoading) {
+      void refreshPlants();
+    }
+  }, [plantsLoaded, plantsLoading, refreshPlants]);
+
+  const loading = !plantsLoaded && plantsLoading;
 
   const filtered = plants.filter((p) => {
     const matchesQuery =
@@ -134,6 +121,8 @@ export default function PlantsListPage() {
                 <img
                   src={plant.photo_url}
                   alt={plant.name}
+                  loading="lazy"
+                  decoding="async"
                   className="h-16 w-16 shrink-0 rounded-2xl border-2 border-[var(--border-soft)] object-cover"
                 />
               ) : (

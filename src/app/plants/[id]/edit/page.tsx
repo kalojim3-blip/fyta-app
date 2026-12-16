@@ -3,6 +3,7 @@
 import React, { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Loader2 } from "lucide-react";
+import { useAppContext } from "@/components/AppContext";
 import { PlantForm } from "@/components/PlantForm";
 import { PlantWithMeta } from "@/lib/types";
 
@@ -12,11 +13,20 @@ export default function EditPlantPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-  const [plant, setPlant] = useState<PlantWithMeta | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { plants, upsertPlant } = useAppContext();
+  const cachedPlant = plants.find((p) => p.id === id) ?? null;
+
+  const [fetchedPlant, setFetchedPlant] = useState<PlantWithMeta | null>(null);
+  const [loading, setLoading] = useState(() => !cachedPlant);
   const [error, setError] = useState<string | null>(null);
 
+  const plant = cachedPlant ?? fetchedPlant;
+
   useEffect(() => {
+    if (cachedPlant) {
+      setLoading(false);
+      return;
+    }
     let active = true;
     fetch(`/api/plants/${id}`, { cache: "no-store" })
       .then((res) => res.json())
@@ -25,7 +35,8 @@ export default function EditPlantPage({
         if (!data.plant) {
           setError(data.error || "Το φυτό δεν βρέθηκε.");
         } else {
-          setPlant(data.plant);
+          setFetchedPlant(data.plant);
+          upsertPlant(data.plant);
         }
       })
       .catch(() => {
@@ -37,7 +48,7 @@ export default function EditPlantPage({
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, cachedPlant, upsertPlant]);
 
   return (
     <div className="px-4 pt-5 pb-6">

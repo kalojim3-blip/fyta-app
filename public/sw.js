@@ -1,4 +1,6 @@
-const CACHE_NAME = "fyta-shell-v2";
+const CACHE_NAME = "fyta-shell-v3";
+const MEDIA_CACHE = "fyta-media-v1";
+const MAX_MEDIA_ENTRIES = 80;
 const STATIC_ASSETS = ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -17,12 +19,29 @@ self.addEventListener("activate", (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+          keys
+            .filter((key) => key !== CACHE_NAME && key !== MEDIA_CACHE)
+            .map((key) => caches.delete(key))
         )
       )
       .then(() => self.clients.claim())
   );
 });
+
+async function putInMediaCache(request, response) {
+  if (!response || !response.ok || response.status !== 200) return;
+  try {
+    const cache = await caches.open(MEDIA_CACHE);
+    await cache.put(request, response);
+    const keys = await cache.keys();
+    if (keys.length > MAX_MEDIA_ENTRIES) {
+      const excess = keys.length - MAX_MEDIA_ENTRIES;
+      await Promise.all(keys.slice(0, excess).map((k) => cache.delete(k)));
+    }
+  } catch {
+    // Αγνοούμε σφάλματα cache
+  }
+}
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
@@ -30,7 +49,26 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  // Never cache API calls or Next.js dynamic routes
+
+  if (
+    url.pathname === "/api/plants/photo" ||
+    (url.pathname.startsWith("/luffy/rig/") && url.pathname.endsWith(".webp"))
+  ) {
+    event.respondWith(
+      caches.open(MEDIA_CACHE).then(async (cache) => {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        const networkRes = await fetch(request);
+        if (networkRes.ok && networkRes.status === 200) {
+          event.waitUntil(putInMediaCache(request, networkRes.clone()));
+        }
+        return networkRes;
+      })
+    );
+    return;
+  }
+
+  // Never cache other API calls or Next.js dynamic routes
   if (url.pathname.startsWith("/api/")) return;
 
   if (STATIC_ASSETS.includes(url.pathname)) {

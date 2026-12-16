@@ -36,23 +36,53 @@ export interface LuffyDisneyCanvasHandle {
 interface LuffyDisneyCanvasProps {
   className?: string;
   autoIdle?: boolean;
+  maxDpr?: number;
 }
 
 const imageCache = new Map<string, HTMLImageElement>();
-let preloadStarted = false;
+let wave1Started = false;
+let wave2Started = false;
+
+function preloadUrl(url: string) {
+  if (typeof window === "undefined" || imageCache.has(url)) return;
+  const img = new window.Image();
+  img.src = url;
+  imageCache.set(url, img);
+}
 
 function ensurePreloaded() {
-  if (preloadStarted || typeof window === "undefined") return;
-  preloadStarted = true;
-  for (const url of LUFFY_RIG_URLS) {
-    const img = new window.Image();
-    img.src = url;
-    imageCache.set(url, img);
+  if (typeof window === "undefined") return;
+  if (!wave1Started) {
+    wave1Started = true;
+    for (const url of LUFFY_RIG_URLS) {
+      if (url.includes("/side-") || url.includes("/sit-")) {
+        preloadUrl(url);
+      }
+    }
+  }
+  if (!wave2Started) {
+    wave2Started = true;
+    const loadWave2 = () => {
+      for (const url of LUFFY_RIG_URLS) {
+        preloadUrl(url);
+      }
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+    };
+    if (typeof w.requestIdleCallback === "function") {
+      w.requestIdleCallback(loadWave2, { timeout: 2000 });
+    } else {
+      window.setTimeout(loadWave2, 1500);
+    }
   }
 }
 
 function getReadyImage(src: string): HTMLImageElement | null {
   ensurePreloaded();
+  if (!imageCache.has(src)) {
+    preloadUrl(src);
+  }
   const img = imageCache.get(src);
   if (!img || !img.complete || img.naturalWidth === 0) return null;
   return img;
@@ -303,10 +333,12 @@ export const LuffyDisneyCanvas = forwardRef<
   LuffyDisneyCanvasHandle,
   LuffyDisneyCanvasProps
 >(function LuffyDisneyCanvas(
-  { className = "h-full w-full", autoIdle = false },
+  { className = "h-full w-full", autoIdle = false, maxDpr = 2 },
   ref
 ) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const maxDprRef = useRef(maxDpr);
+  maxDprRef.current = maxDpr;
   const modeRef = useRef<{
     current: LuffyRigMode;
     prev: LuffyRigMode | null;
@@ -332,7 +364,7 @@ export const LuffyDisneyCanvas = forwardRef<
     const cssH = canvas.clientHeight || 168;
     const dpr =
       typeof window !== "undefined"
-        ? Math.min(window.devicePixelRatio || 1, 2)
+        ? Math.min(window.devicePixelRatio || 1, maxDprRef.current)
         : 1;
     const targetW = Math.round(cssW * dpr);
     const targetH = Math.round(cssH * dpr);

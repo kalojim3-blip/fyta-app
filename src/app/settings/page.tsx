@@ -766,7 +766,7 @@ export default function SettingsPage() {
               />
             </div>
 
-            {/* Επιλογέας 3 θεμάτων Studio Ghibli */}
+            {/* Επιλογέας 6 θεμάτων σε συμπαγές πλέγμα 3×2 (όπως τα avatars) */}
             <div>
               <div className="flex items-center gap-1.5">
                 <Palette className="h-4 w-4 text-[var(--btn-primary-bg)]" />
@@ -778,7 +778,7 @@ export default function SettingsPage() {
                 Αλλάζει όλα τα χρώματα, τα κουμπιά και τα σχέδια για το προφίλ σας.
               </p>
 
-              <div className="mt-2.5 space-y-2.5">
+              <div className="mt-2 grid grid-cols-3 gap-2">
                 {PROFILE_AVATAR_OPTIONS.map((opt) => {
                   const selected = profileColor === opt.value;
                   return (
@@ -787,44 +787,34 @@ export default function SettingsPage() {
                       type="button"
                       disabled={savingTheme}
                       onClick={() => void handleSelectTheme(opt.value)}
-                      className={`flex w-full items-center gap-3 rounded-2xl border-2 p-2.5 text-left transition active:translate-y-0.5 disabled:opacity-75 ${
+                      className={`relative flex flex-col items-center rounded-2xl border-2 px-1.5 py-2 text-center transition active:scale-95 disabled:opacity-75 ${
                         selected
                           ? "border-[var(--btn-primary-border)] bg-[var(--surface-tinted)] shadow-[0_3px_0_var(--shadow-hard)]"
                           : "border-[var(--border-soft)] bg-[var(--surface-soft)]"
                       }`}
                     >
-                      <ThemePreviewSwatch themeKey={opt.value} />
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-display text-sm font-extrabold text-[var(--ink-primary)]">
-                            {opt.label}
-                          </span>
-                          {opt.isDefault && (
-                            <span className="rounded-full border border-[var(--border-soft)] bg-[var(--surface-card)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--ink-secondary)]">
-                              Προεπιλογή
-                            </span>
-                          )}
-                          {opt.hasMusic && (
-                            <span className="inline-flex items-center gap-0.5 rounded-full border border-[var(--border-soft)] bg-[var(--surface-card)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--ink-primary)]">
-                              ♪ Μουσική
-                            </span>
-                          )}
-                          {selected && (
-                            <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--btn-primary-bg)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--btn-primary-text)]">
-                              <Check className="h-3 w-3" />
-                              Ενεργό
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-0.5 text-xs font-medium text-[var(--ink-secondary)]">
-                          {opt.subtitle}
-                        </p>
-                      </div>
+                      {selected && (
+                        <span className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] shadow-2xs">
+                          <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                        </span>
+                      )}
+                      <ThemePreviewSwatch themeKey={opt.value} size="sm" />
+                      <span className="mt-1.5 text-[11px] font-extrabold leading-tight text-[var(--ink-primary)]">
+                        {opt.label}
+                      </span>
+                      {opt.isDefault && (
+                        <span className="mt-0.5 text-[9px] font-bold text-[var(--ink-secondary)]">
+                          Προεπιλογή
+                        </span>
+                      )}
                     </button>
                   );
                 })}
               </div>
+
+              <p className="mt-2 text-center text-[11px] font-semibold text-[var(--ink-secondary)]">
+                {getThemeOption(profileColor).label}: {getThemeOption(profileColor).subtitle}
+              </p>
 
               {isMusicalTheme(profileColor) && (
                 <div className="ghibli-soft-box mt-3 space-y-2 p-3">
@@ -1251,7 +1241,7 @@ export default function SettingsPage() {
                 <span className="block text-xs font-bold text-[var(--ink-secondary)]">
                   Θέμα προφίλ:
                 </span>
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-3 gap-1.5">
                   {PROFILE_AVATAR_OPTIONS.map((opt) => {
                     const selected = newColor === opt.value;
                     return (
@@ -1259,16 +1249,14 @@ export default function SettingsPage() {
                         key={opt.value}
                         type="button"
                         onClick={() => setNewColor(opt.value)}
-                        className={`rounded-xl border-2 px-2 py-2 text-center text-[11px] font-extrabold transition ${
+                        className={`flex flex-col items-center rounded-xl border-2 px-1.5 py-1.5 text-center text-[10px] font-extrabold leading-tight transition ${
                           selected
                             ? "border-[var(--btn-primary-border)] bg-[var(--surface-tinted)] text-[var(--ink-primary)] shadow-xs"
                             : "border-[var(--border-soft)] bg-[var(--surface-card)] text-[var(--ink-secondary)]"
                         }`}
                       >
-                        <span
-                          className={`mx-auto mb-1 block h-3.5 w-3.5 rounded-full border border-black/20 bg-gradient-to-br ${opt.gradient}`}
-                        />
-                        {opt.label}
+                        <ThemePreviewSwatch themeKey={opt.value} size="sm" />
+                        <span className="mt-1">{opt.label}</span>
                       </button>
                     );
                   })}

@@ -581,7 +581,13 @@ export function CartoonAllDoneScene({ className = "h-20 w-24" }: { className?: s
   );
 }
 
-export function ThemePreviewSwatch({ themeKey }: { themeKey: ProfileAvatarColor }) {
+export function ThemePreviewSwatch({
+  themeKey,
+  size = "md",
+}: {
+  themeKey: ProfileAvatarColor;
+  size?: "sm" | "md";
+}) {
   const palette =
     themeKey === "amber"
       ? {
@@ -645,12 +651,13 @@ export function ThemePreviewSwatch({ themeKey }: { themeKey: ProfileAvatarColor 
 
   const isPixel = themeKey === "retro" || themeKey === "arcade";
   const hasMusic = isMusicalTheme(themeKey);
+  const isSmall = size === "sm";
 
   return (
     <div
-      className={`relative h-14 w-12 shrink-0 overflow-hidden border-2 p-1 shadow-xs ${
-        isPixel ? "rounded-sm" : "rounded-xl"
-      }`}
+      className={`relative shrink-0 overflow-hidden border-2 p-1 shadow-xs ${
+        isSmall ? "h-11 w-10" : "h-14 w-12"
+      } ${isPixel ? "rounded-sm" : "rounded-xl"}`}
       style={{
         backgroundColor: palette.bg,
         borderColor: palette.cardBorder,
@@ -658,14 +665,18 @@ export function ThemePreviewSwatch({ themeKey }: { themeKey: ProfileAvatarColor 
       aria-hidden="true"
     >
       <div
-        className={`h-4 w-full border ${isPixel ? "rounded-none" : "rounded-md"}`}
+        className={`w-full border ${isSmall ? "h-3" : "h-4"} ${
+          isPixel ? "rounded-none" : "rounded-md"
+        }`}
         style={{
           backgroundColor: palette.header,
           borderColor: palette.headerBorder,
         }}
       />
       <div
-        className={`mt-1 border p-1 ${isPixel ? "rounded-none" : "rounded-md"}`}
+        className={`border ${isSmall ? "mt-0.5 p-0.5" : "mt-1 p-1"} ${
+          isPixel ? "rounded-none" : "rounded-md"
+        }`}
         style={{
           backgroundColor: palette.card,
           borderColor: `${palette.cardBorder}66`,
@@ -673,16 +684,18 @@ export function ThemePreviewSwatch({ themeKey }: { themeKey: ProfileAvatarColor 
       >
         <div className="flex items-center justify-between gap-0.5">
           <span
-            className="h-1.5 w-4 rounded-full"
+            className="h-1 w-3.5 rounded-full"
             style={{ backgroundColor: palette.cardBorder, opacity: 0.45 }}
           />
           <span
-            className="h-1.5 w-2 rounded-full"
+            className="h-1 w-1.5 rounded-full"
             style={{ backgroundColor: palette.accent }}
           />
         </div>
         <div
-          className={`mt-1 h-2 w-full ${isPixel ? "rounded-none" : "rounded-sm"}`}
+          className={`${isSmall ? "mt-0.5 h-1.5" : "mt-1 h-2"} w-full ${
+            isPixel ? "rounded-none" : "rounded-sm"
+          }`}
           style={{ backgroundColor: palette.btn }}
         />
       </div>

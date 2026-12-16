@@ -21,7 +21,9 @@ export async function POST(_req: Request, context: RouteContext) {
   }
 
   const supabase = getSupabaseAdmin();
-  const auth = await resolveAuthenticatedProfile(supabase);
+  const auth = await resolveAuthenticatedProfile(supabase, {
+    includeAllProfiles: false,
+  });
 
   if (!auth.authenticated) {
     return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });

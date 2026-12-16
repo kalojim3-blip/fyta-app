@@ -4,6 +4,7 @@ import {
   getVapidPublicKey,
   isPushNotificationsConfigured,
 } from "@/lib/notifications";
+import { loadHydratedPlantsForProfile } from "@/lib/plants-server";
 import {
   loadProfilesState,
   toLoginOption,
@@ -14,9 +15,10 @@ import { MAX_PROFILES } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: Request) {
   const pushConfigured = isPushNotificationsConfigured();
   const vapidPublicKey = getVapidPublicKey();
+  const withPlants = new URL(req.url).searchParams.get("withPlants") === "1";
 
   if (!isSupabaseConfigured()) {
     return NextResponse.json({
@@ -49,6 +51,15 @@ export async function GET() {
         }
       }
 
+      let plants;
+      if (withPlants && currentProfile) {
+        try {
+          plants = await loadHydratedPlantsForProfile(supabase, currentProfile.id);
+        } catch {
+          plants = undefined;
+        }
+      }
+
       return NextResponse.json({
         configured: true,
         schemaReady: true,
@@ -59,6 +70,7 @@ export async function GET() {
         vapidPublicKey,
         profiles: state.profiles.map(toLoginOption),
         currentProfile,
+        ...(plants !== undefined ? { plants } : {}),
       });
     }
 
@@ -90,6 +102,15 @@ export async function GET() {
     const hasPin = Boolean(data);
     const authenticated = hasPin ? await isAuthenticated() : false;
 
+    let plants;
+    if (withPlants && authenticated) {
+      try {
+        plants = await loadHydratedPlantsForProfile(supabase, null);
+      } catch {
+        plants = undefined;
+      }
+    }
+
     return NextResponse.json({
       configured: true,
       schemaReady: false,
@@ -100,6 +121,7 @@ export async function GET() {
       vapidPublicKey,
       profiles: [],
       currentProfile: null,
+      ...(plants !== undefined ? { plants } : {}),
     });
   } catch {
     return NextResponse.json({

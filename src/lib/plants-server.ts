@@ -3,7 +3,6 @@ import { SupabaseClient } from "@supabase/supabase-js";
 import { addDaysToDateString, diffDays, getAthensToday } from "./dates";
 import {
   ensurePhotoBucket,
-  getSignedPhotoUrl,
   PHOTO_BUCKET,
 } from "./supabase-server";
 import {
@@ -180,6 +179,20 @@ export async function deletePlantPhoto(
   }
 }
 
+export function isValidPlantPhotoPath(photoPath: string): boolean {
+  if (!photoPath || photoPath.includes("..")) return false;
+  return /^plants\/[a-zA-Z0-9._-]+\.(jpg|jpeg|png|webp)$/i.test(photoPath);
+}
+
+export function buildPlantPhotoUrl(photoPath: string | null): string | null {
+  if (!photoPath) return null;
+  if (photoPath.startsWith("http://") || photoPath.startsWith("https://")) {
+    return photoPath;
+  }
+  if (!isValidPlantPhotoPath(photoPath)) return null;
+  return `/api/plants/photo?p=${encodeURIComponent(photoPath)}`;
+}
+
 export async function hydratePlant(
   supabase: SupabaseClient,
   plant: PlantRow,
@@ -208,7 +221,7 @@ export async function hydratePlant(
     recentLogs = (data ?? []) as WateringLogRow[];
   }
 
-  const photo_url = await getSignedPhotoUrl(supabase, plant.photo_path);
+  const photo_url = buildPlantPhotoUrl(plant.photo_path);
   const days_until_check = diffDays(today, plant.next_check_date);
 
   return {
@@ -220,6 +233,53 @@ export async function hydratePlant(
     is_due_today: days_until_check <= 0,
     is_overdue: days_until_check < 0,
   };
+}
+
+export async function loadHydratedPlantsForProfile(
+  supabase: SupabaseClient,
+  profileId: string | null
+): Promise<PlantWithMeta[]> {
+  let query = supabase
+    .from("plants")
+    .select("*")
+    .order("next_check_date", { ascending: true })
+    .order("created_at", { ascending: false });
+
+  if (profileId) {
+    query = query.eq("profile_id", profileId);
+  }
+
+  const { data: plantsData, error: plantsError } = await query;
+
+  if (plantsError) {
+    throw new Error("Αδυναμία φόρτωσης φυτών από τη βάση δεδομένων.");
+  }
+
+  const plants = (plantsData ?? []) as PlantRow[];
+  const plantIds = plants.map((p) => p.id);
+
+  const logsByPlant = new Map<string, WateringLogRow[]>();
+  if (plantIds.length > 0) {
+    const { data: logsData } = await supabase
+      .from("watering_logs")
+      .select("id, plant_id, action, amount_ml, watered_at, notes")
+      .in("plant_id", plantIds)
+      .in("action", ["watered", "manual_watered"])
+      .order("watered_at", { ascending: false })
+      .limit(Math.max(50, plantIds.length * 10));
+
+    for (const row of (logsData ?? []) as WateringLogRow[]) {
+      const list = logsByPlant.get(row.plant_id) ?? [];
+      if (list.length < 5) {
+        list.push(row);
+        logsByPlant.set(row.plant_id, list);
+      }
+    }
+  }
+
+  return Promise.all(
+    plants.map((plant) => hydratePlant(supabase, plant, logsByPlant.get(plant.id) ?? []))
+  );
 }
 
 export function computeInitialCheckDate(

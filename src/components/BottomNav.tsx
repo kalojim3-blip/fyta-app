@@ -46,7 +46,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Κύρια πλοήγηση"
-      className="fixed bottom-0 left-1/2 z-40 w-full max-w-[460px] -translate-x-1/2 border-t-2 border-[var(--ink-border)]/25 bg-[var(--nav-bg)]/95 px-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-md"
+      className="fixed bottom-0 left-1/2 z-40 w-full max-w-[460px] -translate-x-1/2 border-t-2 border-[var(--ink-border)]/25 bg-[var(--nav-bg)] px-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2"
     >
       <div className="grid grid-cols-4 gap-1.5">
         {items.map((item) => {

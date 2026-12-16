@@ -34,15 +34,18 @@ export default function PlantDetailPage({
 }) {
   const { id } = use(params);
   const router = useRouter();
-  const { theme, refreshDueCount } = useAppContext();
+  const { theme, plants, upsertPlant, removePlant } = useAppContext();
 
-  const [plant, setPlant] = useState<PlantWithMeta | null>(null);
-  const [loading, setLoading] = useState(true);
+  const cachedPlant = plants.find((p) => p.id === id) ?? null;
+  const [fetchedPlant, setFetchedPlant] = useState<PlantWithMeta | null>(null);
+  const [loading, setLoading] = useState(() => !cachedPlant);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [recalculating, setRecalculating] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const plant = cachedPlant ?? fetchedPlant;
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -50,7 +53,9 @@ export default function PlantDetailPage({
   };
 
   const loadPlant = useCallback(async () => {
-    setLoading(true);
+    if (!cachedPlant) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const res = await fetch(`/api/plants/${id}`, { cache: "no-store" });
@@ -59,20 +64,29 @@ export default function PlantDetailPage({
         error?: string;
       };
       if (!res.ok || !data.plant) {
-        setError(data.error || "Το φυτό δεν βρέθηκε.");
+        if (!cachedPlant) {
+          setError(data.error || "Το φυτό δεν βρέθηκε.");
+        }
         return;
       }
-      setPlant(data.plant);
+      setFetchedPlant(data.plant);
+      upsertPlant(data.plant);
     } catch {
-      setError("Πρόβλημα σύνδεσης. Δοκιμάστε ξανά.");
+      if (!cachedPlant) {
+        setError("Πρόβλημα σύνδεσης. Δοκιμάστε ξανά.");
+      }
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, cachedPlant, upsertPlant]);
 
   useEffect(() => {
-    void loadPlant();
-  }, [loadPlant]);
+    if (!cachedPlant) {
+      void loadPlant();
+    } else {
+      setLoading(false);
+    }
+  }, [cachedPlant, loadPlant]);
 
   const handleWater = async (manual: boolean) => {
     if (!plant) return;
@@ -92,8 +106,8 @@ export default function PlantDetailPage({
         showToast(data.error || "Αποτυχία καταγραφής ποτίσματος.");
         return;
       }
-      setPlant(data.plant);
-      await refreshDueCount();
+      setFetchedPlant(data.plant);
+      upsertPlant(data.plant);
       showToast(data.message || "Καταγράφηκε!");
     } catch {
       showToast("Πρόβλημα σύνδεσης.");
@@ -118,8 +132,8 @@ export default function PlantDetailPage({
         showToast(data.error || "Αποτυχία μετάθεσης.");
         return;
       }
-      setPlant(data.plant);
-      await refreshDueCount();
+      setFetchedPlant(data.plant);
+      upsertPlant(data.plant);
       showToast(data.message || "Μετατέθηκε ο έλεγχος.");
     } catch {
       showToast("Πρόβλημα σύνδεσης.");
@@ -144,8 +158,8 @@ export default function PlantDetailPage({
         showToast(data.error || "Δεν ήταν δυνατός ο επανυπολογισμός φροντίδας.");
         return;
       }
-      setPlant(data.plant);
-      await refreshDueCount();
+      setFetchedPlant(data.plant);
+      upsertPlant(data.plant);
       showToast(data.message || "Η φροντίδα επανυπολογίστηκε!");
     } catch {
       showToast("Πρόβλημα σύνδεσης.");
@@ -165,9 +179,8 @@ export default function PlantDetailPage({
         setBusy(false);
         return;
       }
-      await refreshDueCount();
+      removePlant(plant.id);
       router.push("/plants");
-      router.refresh();
     } catch {
       showToast("Πρόβλημα σύνδεσης.");
       setBusy(false);
@@ -289,7 +302,7 @@ export default function PlantDetailPage({
                   Για έλεγχο σήμερα
                 </span>
               ) : (
-                <span className="shrink-0 rounded-full border border-white/40 bg-white/25 px-3 py-1 text-xs font-extrabold text-white backdrop-blur-md">
+                <span className="shrink-0 rounded-full border border-white/40 bg-black/45 px-3 py-1 text-xs font-extrabold text-white">
                   Σε {plant.days_until_check}{" "}
                   {plant.days_until_check === 1 ? "ημέρα" : "ημέρες"}
                 </span>
@@ -301,7 +314,7 @@ export default function PlantDetailPage({
             <GhibliHeaderBackdrop theme={theme} />
             <div className="relative z-10 flex items-start justify-between gap-2">
               <div className="flex items-center gap-3">
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-white/50 bg-white/25 backdrop-blur-sm">
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-white/50 bg-white/25">
                   <CartoonPlantIcon className="h-10 w-10" />
                 </div>
                 <div>
@@ -316,7 +329,7 @@ export default function PlantDetailPage({
                   Για έλεγχο σήμερα
                 </span>
               ) : (
-                <span className="shrink-0 rounded-full border border-white/40 bg-white/25 px-3 py-1 text-xs font-extrabold text-white backdrop-blur-md">
+                <span className="shrink-0 rounded-full border border-white/40 bg-white/25 px-3 py-1 text-xs font-extrabold text-white">
                   Σε {plant.days_until_check}{" "}
                   {plant.days_until_check === 1 ? "ημέρα" : "ημέρες"}
                 </span>
@@ -341,7 +354,7 @@ export default function PlantDetailPage({
             <h2 className="font-display text-sm font-extrabold text-white">
               Οδηγίες φροντίδας ({plant.plan.seasonLabel})
             </h2>
-            <span className="rounded-full border border-white/40 bg-white/25 px-2.5 py-0.5 text-xs font-extrabold backdrop-blur-sm">
+            <span className="rounded-full border border-white/40 bg-white/25 px-2.5 py-0.5 text-xs font-extrabold">
               Κάθε {plant.plan.frequencyDays} ημέρες
             </span>
           </div>
@@ -375,7 +388,7 @@ export default function PlantDetailPage({
           )}
 
           {plant.plan.careTip && (
-            <p className="rounded-2xl border border-white/35 bg-white/20 px-3 py-2 text-xs font-semibold text-white backdrop-blur-sm">
+            <p className="rounded-2xl border border-white/35 bg-white/25 px-3 py-2 text-xs font-semibold text-white">
               {plant.plan.careTip}
             </p>
           )}

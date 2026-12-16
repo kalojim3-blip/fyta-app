@@ -1,9 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { AppProvider } from "@/components/AppContext";
 import { AuthGate } from "@/components/AuthGate";
-import { LuffyStage } from "@/components/LuffyStage";
+import {
+  DeferredLuffyStage,
+  DeferredThemeMusicPlayer,
+} from "@/components/DeferredEnhancements";
 import { PwaRegister } from "@/components/PwaRegister";
-import { ThemeMusicPlayer } from "@/components/ThemeMusicPlayer";
+import { ALL_FONT_VARIABLES } from "@/lib/fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -54,27 +57,22 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="el" data-theme="emerald" suppressHydrationWarning>
+    <html
+      lang="el"
+      data-theme="emerald"
+      className={ALL_FONT_VARIABLES}
+      suppressHydrationWarning
+    >
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link
-          rel="preconnect"
-          href="https://fonts.gstatic.com"
-          crossOrigin="anonymous"
-        />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Alegreya:wght@400;500;700&family=EB+Garamond:wght@600;700;800&family=Playpen+Sans:wght@600;700;800&family=Press+Start+2P&family=Ubuntu+Mono:wght@400;700&family=Ubuntu:wght@400;500;700&display=swap"
-        />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="min-h-dvh antialiased">
         <PwaRegister />
         <div className="mx-auto min-h-dvh max-w-[460px] bg-[var(--bg-page)] shadow-2xl shadow-stone-900/15 sm:border-x-2 sm:border-[var(--ink-border)]/20">
           <AppProvider>
-            <ThemeMusicPlayer />
+            <DeferredThemeMusicPlayer />
             <AuthGate>{children}</AuthGate>
-            <LuffyStage />
+            <DeferredLuffyStage />
           </AppProvider>
         </div>
       </body>

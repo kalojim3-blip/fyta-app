@@ -53,7 +53,7 @@ const STEP_GRADIENTS = [
 
 export function PlantWrappedWizard() {
   const router = useRouter();
-  const { theme, refreshDueCount } = useAppContext();
+  const { theme, upsertPlant } = useAppContext();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [step, setStep] = useState(0);
@@ -340,9 +340,8 @@ export function PlantWrappedWizard() {
         return;
       }
 
-      await refreshDueCount();
+      upsertPlant(data.plant);
       router.push(`/plants/${data.plant.id}`);
-      router.refresh();
     } catch {
       setError("Πρόβλημα σύνδεσης. Δοκιμάστε ξανά.");
       setSubmitting(false);
@@ -417,7 +416,7 @@ export function PlantWrappedWizard() {
   const primaryHeroCardClass =
     "w-full rounded-3xl border-2 border-black/25 bg-[#FFFDF6] p-5 text-left text-[#1F3322] shadow-[0_6px_0_rgba(0,0,0,0.22)] transition active:translate-y-0.5";
   const secondaryGlassCardClass =
-    "flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-white/40 bg-white/20 px-4 py-3 text-left backdrop-blur-sm transition active:scale-[0.98]";
+    "flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-white/40 bg-white/20 px-4 py-3 text-left transition active:scale-[0.98]";
 
   return (
     <div
@@ -451,19 +450,19 @@ export function PlantWrappedWizard() {
               type="button"
               onClick={handleBack}
               aria-label="Πίσω στο προηγούμενο βήμα"
-              className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-white/40 bg-white/20 text-white backdrop-blur-md transition active:scale-95"
+              className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-white/40 bg-white/25 text-white transition active:scale-95"
             >
               <ArrowLeft className="h-5 w-5" />
             </button>
           ) : (
-            <div className="flex h-10 items-center gap-1.5 rounded-full border-2 border-white/40 bg-white/20 px-3 text-xs font-extrabold backdrop-blur-md">
+            <div className="flex h-10 items-center gap-1.5 rounded-full border-2 border-white/40 bg-white/25 px-3 text-xs font-extrabold">
               <Sparkles className="h-3.5 w-3.5" />
               <span>Νέο φυτό</span>
             </div>
           )}
 
           {step > 0 && (
-            <div className="flex items-center gap-2 rounded-full border-2 border-white/40 bg-white/20 py-1 pl-1.5 pr-3 backdrop-blur-md">
+            <div className="flex items-center gap-2 rounded-full border-2 border-white/40 bg-white/25 py-1 pl-1.5 pr-3">
               {photoPreview ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -486,7 +485,7 @@ export function PlantWrappedWizard() {
         <Link
           href="/"
           aria-label="Κλείσιμο"
-          className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-white/40 bg-white/20 text-white backdrop-blur-md transition active:scale-95"
+          className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-white/40 bg-white/25 text-white transition active:scale-95"
         >
           <X className="h-5 w-5" />
         </Link>
@@ -527,8 +526,8 @@ export function PlantWrappedWizard() {
                     className="h-72 w-full object-cover opacity-85"
                   />
                   <div className="animate-scan-beam pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-transparent via-[#FFF2A6]/55 to-transparent" />
-                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 px-6 text-center backdrop-blur-[2px]">
-                    <div className="flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-white/50 bg-white/25 backdrop-blur-md">
+                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/55 px-6 text-center">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-white/50 bg-white/25">
                       <Loader2 className="h-8 w-8 animate-spin text-white" />
                     </div>
                     <p className="font-display mt-3 text-lg font-extrabold">
@@ -544,7 +543,7 @@ export function PlantWrappedWizard() {
                   type="button"
                   disabled={analyzing}
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex min-h-[240px] w-full flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-white/75 bg-white/20 px-6 py-8 text-center shadow-[0_6px_0_rgba(0,0,0,0.18)] backdrop-blur-md transition active:translate-y-0.5"
+                  className="flex min-h-[240px] w-full flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-white/75 bg-white/20 px-6 py-8 text-center shadow-[0_6px_0_rgba(0,0,0,0.18)] transition active:translate-y-0.5"
                 >
                   <div className="flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-black/20 bg-[#FFFDF6] text-[var(--ink-primary)] shadow-[0_4px_0_rgba(0,0,0,0.2)]">
                     <Camera className="h-8 w-8" />
@@ -563,7 +562,7 @@ export function PlantWrappedWizard() {
               type="button"
               disabled={analyzing}
               onClick={handleSkipPhoto}
-              className="flex min-h-[48px] w-full items-center justify-center rounded-2xl border-2 border-white/40 bg-white/15 px-4 text-sm font-bold text-white backdrop-blur-md transition active:scale-[0.98] disabled:opacity-50"
+              className="flex min-h-[48px] w-full items-center justify-center rounded-2xl border-2 border-white/40 bg-white/20 px-4 text-sm font-bold text-white transition active:scale-[0.98] disabled:opacity-50"
             >
               Συνέχεια χωρίς φωτογραφία
             </button>
@@ -581,7 +580,7 @@ export function PlantWrappedWizard() {
               </h1>
 
               {analysis.notice && (
-                <div className="mt-3 rounded-2xl border-2 border-white/35 bg-white/20 px-3.5 py-2.5 text-xs font-semibold text-white backdrop-blur-md">
+                <div className="mt-3 rounded-2xl border-2 border-white/35 bg-white/20 px-3.5 py-2.5 text-xs font-semibold text-white">
                   {analysis.notice}
                 </div>
               )}
@@ -666,12 +665,12 @@ export function PlantWrappedWizard() {
                     setCustomSpeciesInput(name);
                     setCustomSpeciesOpen(true);
                   }}
-                  className="flex min-h-[44px] w-full items-center justify-center rounded-2xl border-2 border-white/35 bg-white/15 px-4 text-xs font-bold text-white backdrop-blur-md"
+                  className="flex min-h-[44px] w-full items-center justify-center rounded-2xl border-2 border-white/35 bg-white/20 px-4 text-xs font-bold text-white"
                 >
                   Άλλο — γράψτε το είδος χειροκίνητα
                 </button>
               ) : (
-                <div className="space-y-2.5 rounded-2xl border-2 border-white/40 bg-white/20 p-3 backdrop-blur-md">
+                <div className="space-y-2.5 rounded-2xl border-2 border-white/40 bg-white/25 p-3">
                   <input
                     type="text"
                     maxLength={80}
@@ -786,7 +785,7 @@ export function PlantWrappedWizard() {
                   setPotSize(fifthPotSizeOpt.value);
                   advanceAfterSelection(3);
                 }}
-                className="mt-4 flex min-h-[42px] w-full items-center justify-center rounded-2xl border-2 border-white/35 bg-white/15 px-4 text-xs font-bold text-white backdrop-blur-md"
+                className="mt-4 flex min-h-[42px] w-full items-center justify-center rounded-2xl border-2 border-white/35 bg-white/20 px-4 text-xs font-bold text-white"
               >
                 Ή επιλέξτε: {fifthPotSizeOpt.fullLabel}
               </button>
@@ -1020,7 +1019,7 @@ export function PlantWrappedWizard() {
           <div className="flex flex-1 flex-col justify-between space-y-4">
             <div className="space-y-3.5">
               {/* Κεφαλίδα σύνοψης με φωτογραφία & προαιρετική μετονομασία */}
-              <div className="flex items-center gap-3.5 rounded-3xl border-2 border-white/40 bg-white/20 p-3.5 backdrop-blur-md">
+              <div className="flex items-center gap-3.5 rounded-3xl border-2 border-white/40 bg-white/20 p-3.5">
                 {photoPreview ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -1145,7 +1144,7 @@ export function PlantWrappedWizard() {
                       setReturnToSummary(true);
                       goToStep(2, "prev");
                     }}
-                    className="rounded-2xl border-2 border-white/35 bg-white/15 px-3 py-2 text-left backdrop-blur-md"
+                    className="rounded-2xl border-2 border-white/35 bg-white/20 px-3 py-2 text-left"
                   >
                     <span className="block text-[10px] font-medium text-white/85">Μέγεθος</span>
                     <span className="block truncate text-xs font-extrabold">
@@ -1158,7 +1157,7 @@ export function PlantWrappedWizard() {
                       setReturnToSummary(true);
                       goToStep(3, "prev");
                     }}
-                    className="rounded-2xl border-2 border-white/35 bg-white/15 px-3 py-2 text-left backdrop-blur-md"
+                    className="rounded-2xl border-2 border-white/35 bg-white/20 px-3 py-2 text-left"
                   >
                     <span className="block text-[10px] font-medium text-white/85">Υλικό</span>
                     <span className="block truncate text-xs font-extrabold">
@@ -1171,7 +1170,7 @@ export function PlantWrappedWizard() {
                       setReturnToSummary(true);
                       goToStep(4, "prev");
                     }}
-                    className="rounded-2xl border-2 border-white/35 bg-white/15 px-3 py-2 text-left backdrop-blur-md"
+                    className="rounded-2xl border-2 border-white/35 bg-white/20 px-3 py-2 text-left"
                   >
                     <span className="block text-[10px] font-medium text-white/85">Τρύπες</span>
                     <span className="block truncate text-xs font-extrabold">
@@ -1184,7 +1183,7 @@ export function PlantWrappedWizard() {
                       setReturnToSummary(true);
                       goToStep(5, "prev");
                     }}
-                    className="rounded-2xl border-2 border-white/35 bg-white/15 px-3 py-2 text-left backdrop-blur-md"
+                    className="rounded-2xl border-2 border-white/35 bg-white/20 px-3 py-2 text-left"
                   >
                     <span className="block text-[10px] font-medium text-white/85">Θέση</span>
                     <span className="block truncate text-xs font-extrabold">
@@ -1195,7 +1194,7 @@ export function PlantWrappedWizard() {
               </div>
 
               {/* Έλεγχος από σήμερα & σημειώσεις */}
-              <div className="space-y-2 rounded-2xl border-2 border-white/35 bg-white/15 p-3 backdrop-blur-md">
+              <div className="space-y-2 rounded-2xl border-2 border-white/35 bg-white/20 p-3">
                 <label className="flex min-h-[38px] cursor-pointer items-center gap-2.5">
                   <input
                     type="checkbox"
