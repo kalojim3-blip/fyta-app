@@ -25,12 +25,31 @@ describe("watering logic", () => {
     expect(getSeasonForMonth(10)).toBe("autumn");
   });
 
-  it("formats water amount with both ml and glasses", () => {
+  it("formats water amount with ml, glasses, and tablespoons for small doses (<= 90 ml)", () => {
     expect(formatWaterAmount(250)).toBe("250 ml · περίπου 1 ποτήρι");
     expect(formatWaterAmount(125)).toBe("125 ml · περίπου ½ ποτήρι");
     expect(formatWaterAmount(375)).toBe("375 ml · περίπου 1½ ποτήρια");
     expect(formatWaterAmount(500)).toBe("500 ml · περίπου 2 ποτήρια");
-    expect(formatWaterAmount(40)).toBe("40 ml · λιγότερο από ¼ ποτηριού");
+    expect(formatWaterAmount(40)).toBe(
+      "40 ml · λιγότερο από ¼ ποτηριού (3 κουταλιές της σούπας)"
+    );
+    expect(formatWaterAmount(15)).toBe(
+      "15 ml · λιγότερο από ¼ ποτηριού (1 κουταλιά της σούπας)"
+    );
+    expect(formatWaterAmount(30)).toBe(
+      "30 ml · λιγότερο από ¼ ποτηριού (2 κουταλιές της σούπας)"
+    );
+    expect(formatWaterAmount(60)).toBe(
+      "60 ml · περίπου ¼ ποτήρι (4 κουταλιές της σούπας)"
+    );
+    expect(formatWaterAmount(75)).toBe(
+      "75 ml · περίπου ¼ ποτήρι (5 κουταλιές της σούπας)"
+    );
+    expect(formatWaterAmount(90)).toBe(
+      "90 ml · περίπου ¼ ποτήρι (6 κουταλιές της σούπας)"
+    );
+    expect(formatWaterAmount(95)).toBe("95 ml · περίπου ½ ποτήρι");
+    expect(formatWaterAmount(100)).toBe("100 ml · περίπου ½ ποτήρι");
   });
 
   it("gives conservative water amount and tip when pot has no drainage", () => {
@@ -168,6 +187,87 @@ describe("watering logic", () => {
     expect(renamedPlan.frequencyDays).toBe(16);
     expect(renamedPlan.checkDepthLabel).toContain("5–7 εκ.");
     expect(renamedPlan.careTip).toBe("Μην το ποτίζετε συχνά.");
+
+    // Legacy profile without seasonalDepthCm scales dynamically in winter & larger pots
+    const winterLgLegacyPlan = calculateWateringPlan(
+      {
+        name: "Αλόη",
+        potSize: "lg",
+        hasDrainage: true,
+        potMaterial: "terracotta",
+        location: "indoor",
+        careProfile: {
+          speciesProfile: "succulent",
+          recognizedSpecies: "Αλόη",
+          baseFrequencyDays: 16,
+          checkDepthMinCm: 5,
+          checkDepthMaxCm: 7,
+          waterFactor: 0.7,
+          noDrainageSensitivity: "high",
+        },
+      },
+      new Date("2026-01-15T10:00:00Z")
+    );
+    expect(winterLgLegacyPlan.checkDepthLabel).toContain("12–16 εκ.");
+  });
+
+  it("supports seasonal check depths above 10 cm for large pots and scales when pot shrinks", () => {
+    const strelitziaCare = {
+      speciesProfile: "tropical" as const,
+      recognizedSpecies: "Στρελίτσια",
+      scientificName: "Strelitzia reginae",
+      baseFrequencyDays: 7,
+      checkDepthMinCm: 8,
+      checkDepthMaxCm: 11,
+      seasonalDepthCm: {
+        winter: { minCm: 12, maxCm: 15 },
+        spring: { minCm: 8, maxCm: 11 },
+        summer: { minCm: 6, maxCm: 9 },
+        autumn: { minCm: 9, maxCm: 12 },
+      },
+      waterFactor: 1.0,
+      noDrainageSensitivity: "medium" as const,
+      evaluatedForPotSize: "lg" as const,
+    };
+
+    const winterLg = calculateWateringPlan(
+      {
+        name: "Στρελίτσια",
+        potSize: "lg",
+        hasDrainage: true,
+        potMaterial: "terracotta",
+        location: "indoor",
+        careProfile: strelitziaCare,
+      },
+      new Date("2026-01-15T10:00:00Z")
+    );
+    expect(winterLg.checkDepthLabel).toBe("Όταν στεγνώσουν τα πρώτα 12–15 εκ. χώματος");
+
+    const summerLg = calculateWateringPlan(
+      {
+        name: "Στρελίτσια",
+        potSize: "lg",
+        hasDrainage: true,
+        potMaterial: "terracotta",
+        location: "indoor",
+        careProfile: strelitziaCare,
+      },
+      new Date("2026-07-15T10:00:00Z")
+    );
+    expect(summerLg.checkDepthLabel).toBe("Όταν στεγνώσουν τα πρώτα 6–9 εκ. χώματος");
+
+    const winterXs = calculateWateringPlan(
+      {
+        name: "Στρελίτσια",
+        potSize: "xs",
+        hasDrainage: true,
+        potMaterial: "terracotta",
+        location: "indoor",
+        careProfile: strelitziaCare,
+      },
+      new Date("2026-01-15T10:00:00Z")
+    );
+    expect(winterXs.checkDepthLabel).toBe("Όταν στεγνώσουν τα πρώτα 5–6 εκ. χώματος");
   });
 
   it("scales no-drainage water dose by sensitivity (high < medium < low)", () => {

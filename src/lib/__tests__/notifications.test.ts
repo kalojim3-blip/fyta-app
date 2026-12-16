@@ -133,6 +133,27 @@ describe("due plant reminders & messages", () => {
     expect(dueEmail.html).not.toContain("<Test>");
     expect(dueEmail.html).toContain("Καθυστέρηση 1 ημέρας");
     expect(dueEmail.text).toContain("Ποσότητα νερού:");
+    expect(dueEmail.text).not.toContain("κουταλ");
+
+    // Small XS cactus should include tablespoons in email HTML and text
+    const xsCactus = buildDuePlantReminders(
+      [
+        makePlant({
+          id: "xs1",
+          name: "Μικρός Κάκτος",
+          pot_size: "xs",
+          pot_material: "plastic",
+          next_check_date: "2026-12-15",
+        }),
+      ],
+      now
+    );
+    const xsEmail = buildDailyReminderEmail(xsCactus, {
+      appUrl: "https://fyta.example.vercel.app",
+      dateLabel: "15 Δεκ 2026",
+    });
+    expect(xsEmail.html).toContain("κουταλιές της σούπας");
+    expect(xsEmail.text).toContain("κουταλιές της σούπας");
   });
 
   it("builds push payloads for test, 1 plant, and multiple plants", () => {

@@ -89,22 +89,49 @@ export type SpeciesProfile = "succulent" | "thirsty" | "mediterranean" | "tropic
 
 export type NoDrainageSensitivity = "low" | "medium" | "high";
 
+export interface SeasonalDepthRange {
+  minCm: number;
+  maxCm: number;
+}
+
 export interface PlantCareProfile {
   speciesProfile: SpeciesProfile;
   recognizedSpecies?: string;
+  scientificName?: string;
   baseFrequencyDays: number;
   checkDepthMinCm: number;
   checkDepthMaxCm: number;
   checkDepthLabel?: string;
+  seasonalDepthCm?: {
+    winter: SeasonalDepthRange;
+    spring: SeasonalDepthRange;
+    summer: SeasonalDepthRange;
+    autumn: SeasonalDepthRange;
+  };
   waterFactor: number;
   noDrainageSensitivity: NoDrainageSensitivity;
   careTip?: string;
+  evaluatedForPotSize?: PotSize;
+  evaluatedForMaterial?: PotMaterial;
+  evaluatedForLocation?: PlantLocation;
+  evaluatedForDrainage?: boolean;
+  evaluationModel?: string;
+  evaluatedAt?: string;
 }
 
 export interface SpeciesCandidate {
   name: string;
+  scientificName?: string;
   subtitle: string;
+  previewImageUrl?: string | null;
   careProfile: PlantCareProfile;
+}
+
+export interface CareEvaluationResult {
+  source: "gemini" | "fallback";
+  model?: string;
+  careProfile: PlantCareProfile;
+  notice?: string | null;
 }
 
 export interface PlantAnalysisResult {

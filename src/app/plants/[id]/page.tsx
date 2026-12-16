@@ -12,6 +12,7 @@ import {
   History,
   Loader2,
   MapPin,
+  RefreshCw,
   Ruler,
   Sprout,
   Trash2,
@@ -39,6 +40,7 @@ export default function PlantDetailPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [recalculating, setRecalculating] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -123,6 +125,32 @@ export default function PlantDetailPage({
       showToast("Πρόβλημα σύνδεσης.");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleRecalculate = async () => {
+    if (!plant || recalculating) return;
+    setRecalculating(true);
+    try {
+      const res = await fetch(`/api/plants/${plant.id}/recalculate`, {
+        method: "POST",
+      });
+      const data = (await res.json()) as {
+        plant?: PlantWithMeta;
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.plant) {
+        showToast(data.error || "Δεν ήταν δυνατός ο επανυπολογισμός φροντίδας.");
+        return;
+      }
+      setPlant(data.plant);
+      await refreshDueCount();
+      showToast(data.message || "Η φροντίδα επανυπολογίστηκε!");
+    } catch {
+      showToast("Πρόβλημα σύνδεσης.");
+    } finally {
+      setRecalculating(false);
     }
   };
 
@@ -226,7 +254,7 @@ export default function PlantDetailPage({
             </button>
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || recalculating}
               onClick={() => void handleDelete()}
               className="min-h-[44px] rounded-2xl bg-[#C2410C] text-sm font-bold text-white"
             >
@@ -348,6 +376,16 @@ export default function PlantDetailPage({
             {plant.plan.careTip}
           </p>
         )}
+
+        <button
+          type="button"
+          disabled={busy || recalculating}
+          onClick={() => void handleRecalculate()}
+          className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-2xl border border-white/25 bg-white/15 px-3 text-xs font-bold text-white backdrop-blur-md transition active:scale-[0.98] disabled:opacity-60"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${recalculating ? "animate-spin" : ""}`} />
+          {recalculating ? "Επανυπολογισμός φροντίδας..." : "Επανυπολογισμός φροντίδας"}
+        </button>
       </section>
 
       {/* Ενέργειες ποτίσματος */}
@@ -356,7 +394,7 @@ export default function PlantDetailPage({
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || recalculating}
               onClick={() => void handleWater(false)}
               className="flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-[#059669] to-[#0D9488] px-3 text-sm font-bold text-white shadow-sm shadow-emerald-700/20 transition active:scale-95 disabled:opacity-60"
             >
@@ -369,7 +407,7 @@ export default function PlantDetailPage({
             </button>
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || recalculating}
               onClick={() => void handleStillMoist()}
               className="flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl border border-[#D7D2C5] bg-[#FAF9F5] px-3 text-sm font-semibold text-[#1F2923] transition active:scale-95 disabled:opacity-60"
             >
@@ -381,7 +419,7 @@ export default function PlantDetailPage({
 
         <button
           type="button"
-          disabled={busy}
+          disabled={busy || recalculating}
           onClick={() => void handleWater(true)}
           className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold transition active:scale-95 disabled:opacity-60 ${
             plant.is_due_today

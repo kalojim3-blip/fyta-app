@@ -3,10 +3,12 @@ import { PlantAnalysisResult, SpeciesCandidate } from "./types";
 export const DEFAULT_SPECIES_CANDIDATES: SpeciesCandidate[] = [
   {
     name: "Μονστέρα",
+    scientificName: "Monstera deliciosa",
     subtitle: "Φυτό εσωτερικού χώρου με μεγάλα φύλλα",
     careProfile: {
       speciesProfile: "tropical",
       recognizedSpecies: "Μονστέρα",
+      scientificName: "Monstera deliciosa",
       baseFrequencyDays: 7,
       checkDepthMinCm: 3,
       checkDepthMaxCm: 4,
@@ -18,10 +20,12 @@ export const DEFAULT_SPECIES_CANDIDATES: SpeciesCandidate[] = [
   },
   {
     name: "Πόθος",
+    scientificName: "Epipremnum aureum",
     subtitle: "Ανθεκτικό αναρριχώμενο φυτό φυλλώματος",
     careProfile: {
       speciesProfile: "tropical",
       recognizedSpecies: "Πόθος",
+      scientificName: "Epipremnum aureum",
       baseFrequencyDays: 7,
       checkDepthMinCm: 3,
       checkDepthMaxCm: 4,
@@ -33,10 +37,12 @@ export const DEFAULT_SPECIES_CANDIDATES: SpeciesCandidate[] = [
   },
   {
     name: "Κάκτος",
+    scientificName: "Cactaceae",
     subtitle: "Κάκτος ή παχύφυτο με ελάχιστες ανάγκες νερού",
     careProfile: {
       speciesProfile: "succulent",
       recognizedSpecies: "Κάκτος",
+      scientificName: "Cactaceae",
       baseFrequencyDays: 14,
       checkDepthMinCm: 5,
       checkDepthMaxCm: 7,
@@ -48,10 +54,12 @@ export const DEFAULT_SPECIES_CANDIDATES: SpeciesCandidate[] = [
   },
   {
     name: "Βασιλικός",
+    scientificName: "Ocimum basilicum",
     subtitle: "Αρωματικό φυτό με συχνό πότισμα",
     careProfile: {
       speciesProfile: "thirsty",
       recognizedSpecies: "Βασιλικός",
+      scientificName: "Ocimum basilicum",
       baseFrequencyDays: 3,
       checkDepthMinCm: 1,
       checkDepthMaxCm: 2,

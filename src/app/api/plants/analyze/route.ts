@@ -1,7 +1,35 @@
 import { NextResponse } from "next/server";
+import { DEFAULT_SPECIES_CANDIDATES } from "@/lib/analysis-defaults";
 import { analyzePlantPhotoWithGemini } from "@/lib/gemini";
 import { resolveAuthenticatedProfile } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
+import { attachWikipediaPreviews } from "@/lib/wikipedia";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+export async function GET() {
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json(
+      { error: "Η βάση δεδομένων δεν έχει ρυθμιστεί ακόμη." },
+      { status: 503 }
+    );
+  }
+
+  const supabase = getSupabaseAdmin();
+  const auth = await resolveAuthenticatedProfile(supabase);
+
+  if (!auth.authenticated) {
+    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+  }
+
+  try {
+    const speciesCandidates = await attachWikipediaPreviews(DEFAULT_SPECIES_CANDIDATES);
+    return NextResponse.json({ speciesCandidates });
+  } catch {
+    return NextResponse.json({ speciesCandidates: DEFAULT_SPECIES_CANDIDATES });
+  }
+}
 
 export async function POST(req: Request) {
   if (!isSupabaseConfigured()) {
@@ -48,6 +76,7 @@ export async function POST(req: Request) {
       Buffer.from(arrayBuffer),
       photo.type
     );
+    analysis.speciesCandidates = await attachWikipediaPreviews(analysis.speciesCandidates);
 
     return NextResponse.json({ analysis });
   } catch {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -34,6 +34,7 @@ import {
   POT_SIZE_OPTIONS,
   PotMaterial,
   PotSize,
+  SpeciesCandidate,
 } from "@/lib/types";
 import { calculateWateringPlan } from "@/lib/watering";
 
@@ -67,10 +68,16 @@ export function PlantWrappedWizard() {
   );
 
   const [name, setName] = useState("Μονστέρα");
+  const [speciesName, setSpeciesName] = useState("Μονστέρα");
+  const [scientificName, setScientificName] = useState<string | undefined>("Monstera deliciosa");
   const [selectedCareProfile, setSelectedCareProfile] =
     useState<PlantCareProfile | null>(null);
   const [customSpeciesOpen, setCustomSpeciesOpen] = useState(false);
   const [customSpeciesInput, setCustomSpeciesInput] = useState("");
+  const [failedPreviewUrls, setFailedPreviewUrls] = useState<Record<string, true>>({});
+  const [careEvalState, setCareEvalState] = useState<"idle" | "loading" | "done" | "error">("idle");
+  const evaluatedKeyRef = useRef<string | null>(null);
+  const skipPhotoModeRef = useRef(false);
 
   const [potSize, setPotSize] = useState<PotSize>("md");
   const [potMaterial, setPotMaterial] = useState<PotMaterial>("plastic");
@@ -112,9 +119,16 @@ export function PlantWrappedWizard() {
 
   const applyAnalysisDefaults = (result: PlantAnalysisResult) => {
     setAnalysis(result);
+    setFailedPreviewUrls({});
+    evaluatedKeyRef.current = null;
+    setCareEvalState("idle");
     const primarySpecies = result.speciesCandidates[0];
     if (primarySpecies) {
       setName(primarySpecies.name);
+      setSpeciesName(primarySpecies.name);
+      setScientificName(
+        primarySpecies.scientificName ?? primarySpecies.careProfile.scientificName
+      );
       setSelectedCareProfile(primarySpecies.careProfile);
     }
     if (result.potSizeRanking[0]) {
@@ -133,6 +147,7 @@ export function PlantWrappedWizard() {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    skipPhotoModeRef.current = false;
     setError(null);
     setAnalyzing(true);
     try {
@@ -180,11 +195,87 @@ export function PlantWrappedWizard() {
   };
 
   const handleSkipPhoto = () => {
+    skipPhotoModeRef.current = true;
     setPhotoFile(null);
     setPhotoPreview(null);
     applyAnalysisDefaults(buildFallbackAnalysis(null));
     goToStep(1, "next");
+
+    fetch("/api/plants/analyze", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { speciesCandidates?: SpeciesCandidate[] } | null) => {
+        if (!skipPhotoModeRef.current || !data?.speciesCandidates?.length) return;
+        setAnalysis((prev) =>
+          prev.source === "fallback"
+            ? { ...prev, speciesCandidates: data.speciesCandidates! }
+            : prev
+        );
+      })
+      .catch(() => undefined);
   };
+
+  useEffect(() => {
+    if (step !== 6) return;
+    const cleanSpecies = (speciesName || name).trim();
+    if (!cleanSpecies) return;
+
+    const evalKey = [
+      cleanSpecies,
+      scientificName ?? "",
+      potSize,
+      potMaterial,
+      String(hasDrainage),
+      location,
+    ].join("|");
+
+    if (evaluatedKeyRef.current === evalKey) return;
+
+    const controller = new AbortController();
+    setCareEvalState("loading");
+
+    fetch("/api/plants/evaluate-care", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        name: cleanSpecies,
+        scientificName,
+        potSize,
+        potMaterial,
+        hasDrainage,
+        location,
+      }),
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return (await res.json()) as {
+          source?: "gemini" | "fallback";
+          careProfile?: PlantCareProfile;
+        };
+      })
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        evaluatedKeyRef.current = evalKey;
+        if (data?.source === "gemini" && data.careProfile) {
+          setSelectedCareProfile(data.careProfile);
+          setCareEvalState("done");
+        } else {
+          if (data?.careProfile && !selectedCareProfile) {
+            setSelectedCareProfile(data.careProfile);
+          }
+          setCareEvalState("error");
+        }
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        evaluatedKeyRef.current = evalKey;
+        setCareEvalState("error");
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [step, speciesName, name, scientificName, potSize, potMaterial, hasDrainage, location, selectedCareProfile]);
 
   const livePlan = useMemo(
     () =>
@@ -217,9 +308,16 @@ export function PlantWrappedWizard() {
       formData.append("location", location);
       formData.append("notes", notes.trim());
       formData.append("check_today", String(checkToday));
+      const profileToSave = selectedCareProfile
+        ? {
+            ...selectedCareProfile,
+            recognizedSpecies:
+              selectedCareProfile.recognizedSpecies || speciesName.trim() || trimmedName,
+          }
+        : null;
       formData.append(
         "care_profile",
-        selectedCareProfile ? JSON.stringify(selectedCareProfile) : "null"
+        profileToSave ? JSON.stringify(profileToSave) : "null"
       );
       if (photoFile) {
         formData.append("photo", photoFile);
@@ -270,6 +368,45 @@ export function PlantWrappedWizard() {
     LOCATION_OPTIONS.find((o) => o.value === analysis.location) ?? LOCATION_OPTIONS[0];
   const secondaryLocationOpt =
     LOCATION_OPTIONS.find((o) => o.value !== analysis.location) ?? LOCATION_OPTIONS[1];
+
+  const renderSpeciesThumb = (
+    candidate: SpeciesCandidate,
+    sizeClass: string,
+    variant: "primary" | "secondary"
+  ) => {
+    const url = candidate.previewImageUrl;
+    if (url && !failedPreviewUrls[url]) {
+      return (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={url}
+          alt={candidate.name}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() =>
+            setFailedPreviewUrls((prev) => ({ ...prev, [url]: true }))
+          }
+          className={`${sizeClass} shrink-0 object-cover ${
+            variant === "primary"
+              ? "rounded-2xl border border-[#DCE5E0] bg-[#E9F3EC]"
+              : "rounded-xl border border-white/25 bg-white/15"
+          }`}
+        />
+      );
+    }
+
+    return (
+      <div
+        className={`${sizeClass} flex shrink-0 items-center justify-center ${
+          variant === "primary"
+            ? "rounded-2xl border border-[#DCE5E0] bg-[#E9F3EC] text-[#059669]"
+            : "rounded-xl border border-white/25 bg-white/15 text-white/85"
+        }`}
+      >
+        <Sprout className={variant === "primary" ? "h-8 w-8" : "h-6 w-6"} />
+      </div>
+    );
+  };
 
   const animationClass =
     direction === "next" ? "animate-wrapped-next" : "animate-wrapped-prev";
@@ -438,20 +575,30 @@ export function PlantWrappedWizard() {
                 type="button"
                 onClick={() => {
                   setName(primarySpecies.name);
+                  setSpeciesName(primarySpecies.name);
+                  setScientificName(
+                    primarySpecies.scientificName ?? primarySpecies.careProfile.scientificName
+                  );
                   setSelectedCareProfile(primarySpecies.careProfile);
+                  evaluatedKeyRef.current = null;
                   advanceAfterSelection(2);
                 }}
-                className="mt-4 w-full rounded-3xl bg-white p-5 text-left text-[#13221B] shadow-2xl transition active:scale-[0.98]"
+                className="mt-4 flex w-full items-center gap-3.5 rounded-3xl bg-white p-4 text-left text-[#13221B] shadow-2xl transition active:scale-[0.98]"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#059669] to-[#0D9488] px-3 py-1 text-[11px] font-bold text-white">
-                    <Sparkles className="h-3 w-3" />
-                    Κύρια πρόταση
-                  </span>
-                  <ChevronRight className="h-5 w-5 text-[#059669]" />
+                {renderSpeciesThumb(primarySpecies, "h-20 w-20", "primary")}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#059669] to-[#0D9488] px-3 py-1 text-[11px] font-bold text-white">
+                      <Sparkles className="h-3 w-3" />
+                      Κύρια πρόταση
+                    </span>
+                    <ChevronRight className="h-5 w-5 shrink-0 text-[#059669]" />
+                  </div>
+                  <p className="mt-2 truncate text-xl font-extrabold">{primarySpecies.name}</p>
+                  <p className="mt-0.5 line-clamp-2 text-xs text-[#52635A]">
+                    {primarySpecies.subtitle}
+                  </p>
                 </div>
-                <p className="mt-3 text-2xl font-extrabold">{primarySpecies.name}</p>
-                <p className="mt-1 text-sm text-[#52635A]">{primarySpecies.subtitle}</p>
               </button>
 
               {/* 2–3 εναλλακτικές προτάσεις */}
@@ -465,12 +612,18 @@ export function PlantWrappedWizard() {
                     type="button"
                     onClick={() => {
                       setName(candidate.name);
+                      setSpeciesName(candidate.name);
+                      setScientificName(
+                        candidate.scientificName ?? candidate.careProfile.scientificName
+                      );
                       setSelectedCareProfile(candidate.careProfile);
+                      evaluatedKeyRef.current = null;
                       advanceAfterSelection(2);
                     }}
-                    className="flex min-h-[60px] w-full items-center justify-between gap-3 rounded-2xl border border-white/25 bg-white/15 px-4 py-3 text-left backdrop-blur-md transition active:scale-[0.98]"
+                    className="flex min-h-[68px] w-full items-center gap-3 rounded-2xl border border-white/25 bg-white/15 px-3 py-2.5 text-left backdrop-blur-md transition active:scale-[0.98]"
                   >
-                    <div className="min-w-0">
+                    {renderSpeciesThumb(candidate, "h-14 w-14", "secondary")}
+                    <div className="min-w-0 flex-1">
                       <p className="truncate text-base font-bold text-white">
                         {candidate.name}
                       </p>
@@ -521,7 +674,10 @@ export function PlantWrappedWizard() {
                         const trimmed = customSpeciesInput.trim();
                         if (!trimmed) return;
                         setName(trimmed);
+                        setSpeciesName(trimmed);
+                        setScientificName(undefined);
                         setSelectedCareProfile(null);
+                        evaluatedKeyRef.current = null;
                         advanceAfterSelection(2);
                       }}
                       className="min-h-[42px] flex-1 rounded-xl bg-white px-4 text-sm font-bold text-[#065F46]"
@@ -903,7 +1059,25 @@ export function PlantWrappedWizard() {
                   </span>
                 </div>
 
-                <div className="space-y-2 text-sm">
+                {careEvalState === "loading" && (
+                  <div className="flex items-center gap-2 rounded-2xl bg-[#E6F7F1] px-3 py-2 text-xs font-semibold text-[#065F46]">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#059669]" />
+                    <span>Εξατομικευμένος υπολογισμός φροντίδας...</span>
+                  </div>
+                )}
+
+                {careEvalState === "done" && (
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F7F1] px-2.5 py-1 text-[11px] font-bold text-[#065F46]">
+                    <Sparkles className="h-3 w-3 text-[#059669]" />
+                    <span>Εξατομικευμένη αξιολόγηση</span>
+                  </div>
+                )}
+
+                <div
+                  className={`space-y-2 text-sm transition-opacity ${
+                    careEvalState === "loading" ? "opacity-60" : "opacity-100"
+                  }`}
+                >
                   <div className="flex items-start gap-2">
                     <Ruler className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" />
                     <span>
@@ -1026,11 +1200,16 @@ export function PlantWrappedWizard() {
 
               <button
                 type="button"
-                disabled={submitting}
+                disabled={submitting || careEvalState === "loading"}
                 onClick={() => void handleSavePlant()}
                 className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-white px-6 text-base font-extrabold text-[#065F46] shadow-2xl transition active:scale-[0.98] disabled:opacity-60"
               >
-                {submitting ? (
+                {careEvalState === "loading" ? (
+                  <>
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                    Υπολογισμός φροντίδας...
+                  </>
+                ) : submitting ? (
                   <>
                     <Loader2 className="h-5 w-5 animate-spin" />
                     Αποθήκευση...

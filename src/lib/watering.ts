@@ -6,6 +6,7 @@ import {
   PotMaterial,
   PotSize,
   SeasonKey,
+  SeasonalDepthRange,
   SpeciesProfile,
   WateringPlan,
 } from "./types";
@@ -223,15 +224,54 @@ const FRACTIONS: ReadonlyArray<{ frac: number; label: string }> = [
   { frac: 0.75, label: "¾" },
 ];
 
+export const POT_DEPTH_SCALE: Record<PotSize, number> = {
+  xs: 0.65,
+  sm: 0.82,
+  md: 1.0,
+  lg: 1.65,
+  xl: 2.15,
+};
+
+export const POT_MAX_CHECK_DEPTH_CM: Record<PotSize, number> = {
+  xs: 7,
+  sm: 10,
+  md: 15,
+  lg: 22,
+  xl: 30,
+};
+
+export const POT_DEPTH_DESCRIPTIONS: Record<PotSize, string> = {
+  xs: "διάμετρος έως 10 εκ., βάθος χώματος ~8–10 εκ. (μέγιστο βάθος ελέγχου 7 εκ.)",
+  sm: "διάμετρος 11–15 εκ., βάθος χώματος ~12–14 εκ. (μέγιστο βάθος ελέγχου 10 εκ.)",
+  md: "διάμετρος 16–22 εκ., βάθος χώματος ~16–20 εκ. (μέγιστο βάθος ελέγχου 15 εκ.)",
+  lg: "διάμετρος 23–30 εκ., βάθος χώματος ~24–30 εκ. (μέγιστο βάθος ελέγχου 22 εκ.)",
+  xl: "διάμετρος 31+ εκ. (δαπέδου), βάθος χώματος ~32–42 εκ. (μέγιστο βάθος ελέγχου 30 εκ.)",
+};
+
+export const SEASON_DEPTH_FACTOR: Record<SeasonKey, number> = {
+  winter: 1.4,
+  spring: 1.0,
+  summer: 0.78,
+  autumn: 1.12,
+};
+
+function formatTablespoonsHint(ml: number): string {
+  if (ml > 90) return "";
+  const tbsp = Math.max(1, Math.round(ml / 15));
+  return tbsp === 1 ? " (1 κουταλιά της σούπας)" : ` (${tbsp} κουταλιές της σούπας)`;
+}
+
 /**
- * Εμφανίζει την ποσότητα νερού ταυτόχρονα σε ml και ποτήρια (1 ποτήρι ≈ 250 ml).
+ * Εμφανίζει την ποσότητα νερού ταυτόχρονα σε ml και ποτήρια (1 ποτήρι ≈ 250 ml),
+ * προσθέτοντας κουταλιές της σούπας σε παρένθεση για μικρές δόσεις (έως 90 ml).
  */
 export function formatWaterAmount(ml: number): string {
-  const safeMl = Math.max(25, Math.round(ml));
+  const safeMl = Math.max(15, Math.round(ml));
   const rawCups = safeMl / 250;
+  const tbspHint = formatTablespoonsHint(safeMl);
 
   if (rawCups < 0.2) {
-    return `${safeMl} ml · λιγότερο από ¼ ποτηριού`;
+    return `${safeMl} ml · λιγότερο από ¼ ποτηριού${tbspHint}`;
   }
 
   // Στρογγυλοποίηση στο πλησιέστερο τέταρτο ποτηριού
@@ -254,39 +294,7 @@ export function formatWaterAmount(ml: number): string {
     unit = "ποτήρια";
   }
 
-  return `${safeMl} ml · περίπου ${cupCountStr} ${unit}`;
-}
-
-function getCheckDepthLabel(profile: SpeciesProfile, potSize: PotSize): string {
-  if (profile === "succulent") {
-    if (potSize === "xs" || potSize === "sm") {
-      return "Να έχει στεγνώσει εντελώς το χώμα (4–5 εκ. βάθος)";
-    }
-    return "Να είναι τελείως στεγνό σε βάθος 6–8 εκ.";
-  }
-
-  if (profile === "thirsty") {
-    if (potSize === "xs" || potSize === "sm") {
-      return "Μόλις στεγνώσει η επιφάνεια (1–2 εκ. βάθος)";
-    }
-    return "Όταν στεγνώσουν τα πρώτα 2–3 εκ. χώματος";
-  }
-
-  if (profile === "mediterranean") {
-    if (potSize === "xs" || potSize === "sm") {
-      return "Όταν στεγνώσουν τα πρώτα 2–3 εκ. χώματος";
-    }
-    return "Όταν στεγνώσουν τα πρώτα 4–5 εκ. χώματος";
-  }
-
-  // tropical / general
-  if (potSize === "xs" || potSize === "sm") {
-    return "Όταν στεγνώσουν τα πρώτα 2–3 εκ. χώματος";
-  }
-  if (potSize === "lg" || potSize === "xl") {
-    return "Όταν στεγνώσουν τα πρώτα 4–5 εκ. χώματος";
-  }
-  return "Όταν στεγνώσουν τα πρώτα 3–4 εκ. χώματος";
+  return `${safeMl} ml · περίπου ${cupCountStr} ${unit}${tbspHint}`;
 }
 
 export function clampIntervalAdjustment(days: number): number {
@@ -319,6 +327,34 @@ function cleanOptionalText(value: unknown, maxLength: number): string | undefine
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
+const VALID_POT_SIZES = new Set<PotSize>(["xs", "sm", "md", "lg", "xl"]);
+const VALID_POT_MATERIALS = new Set<PotMaterial>(["plastic", "terracotta", "ceramic"]);
+const VALID_LOCATIONS = new Set<PlantLocation>(["indoor", "balcony"]);
+
+function sanitizeDepthRange(
+  raw: unknown,
+  maxCap: number = 35
+): SeasonalDepthRange | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return null;
+  }
+  const obj = raw as Record<string, unknown>;
+  if (
+    typeof obj.minCm !== "number" ||
+    !Number.isFinite(obj.minCm) ||
+    typeof obj.maxCm !== "number" ||
+    !Number.isFinite(obj.maxCm)
+  ) {
+    return null;
+  }
+  const rawMin = Math.round(clampNumber(obj.minCm, 1, maxCap, 2));
+  const rawMax = Math.round(clampNumber(obj.maxCm, 1, maxCap, rawMin));
+  return {
+    minCm: Math.min(rawMin, rawMax),
+    maxCm: Math.max(rawMin, rawMax),
+  };
+}
+
 /**
  * Επικυρώνει και περιορίζει σε ασφαλή όρια το προφίλ φροντίδας από AI ή βάση.
  */
@@ -341,8 +377,8 @@ export function sanitizeCareProfile(raw: unknown): PlantCareProfile | null {
   const baseFrequencyDays = Math.round(
     clampNumber(obj.baseFrequencyDays, 2, 28, BASE_FREQUENCY_DAYS[speciesProfile])
   );
-  const rawMin = Math.round(clampNumber(obj.checkDepthMinCm, 1, 10, 2));
-  const rawMax = Math.round(clampNumber(obj.checkDepthMaxCm, 1, 10, Math.max(rawMin, 4)));
+  const rawMin = Math.round(clampNumber(obj.checkDepthMinCm, 1, 35, 2));
+  const rawMax = Math.round(clampNumber(obj.checkDepthMaxCm, 1, 35, Math.max(rawMin, 4)));
   const checkDepthMinCm = Math.min(rawMin, rawMax);
   const checkDepthMaxCm = Math.max(rawMin, rawMax);
   const waterFactor = Number(
@@ -354,16 +390,122 @@ export function sanitizeCareProfile(raw: unknown): PlantCareProfile | null {
       ? (obj.noDrainageSensitivity as NoDrainageSensitivity)
       : "medium";
 
+  let seasonalDepthCm: PlantCareProfile["seasonalDepthCm"];
+  if (
+    obj.seasonalDepthCm &&
+    typeof obj.seasonalDepthCm === "object" &&
+    !Array.isArray(obj.seasonalDepthCm)
+  ) {
+    const s = obj.seasonalDepthCm as Record<string, unknown>;
+    const winter = sanitizeDepthRange(s.winter, 35);
+    const spring = sanitizeDepthRange(s.spring, 35);
+    const summer = sanitizeDepthRange(s.summer, 35);
+    const autumn = sanitizeDepthRange(s.autumn, 35);
+    if (winter && spring && summer && autumn) {
+      seasonalDepthCm = { winter, spring, summer, autumn };
+    }
+  }
+
+  const evaluatedForPotSize =
+    typeof obj.evaluatedForPotSize === "string" &&
+    VALID_POT_SIZES.has(obj.evaluatedForPotSize as PotSize)
+      ? (obj.evaluatedForPotSize as PotSize)
+      : undefined;
+
+  const evaluatedForMaterial =
+    typeof obj.evaluatedForMaterial === "string" &&
+    VALID_POT_MATERIALS.has(obj.evaluatedForMaterial as PotMaterial)
+      ? (obj.evaluatedForMaterial as PotMaterial)
+      : undefined;
+
+  const evaluatedForLocation =
+    typeof obj.evaluatedForLocation === "string" &&
+    VALID_LOCATIONS.has(obj.evaluatedForLocation as PlantLocation)
+      ? (obj.evaluatedForLocation as PlantLocation)
+      : undefined;
+
+  const evaluatedForDrainage =
+    typeof obj.evaluatedForDrainage === "boolean" ? obj.evaluatedForDrainage : undefined;
+
   return {
     speciesProfile,
     recognizedSpecies: cleanOptionalText(obj.recognizedSpecies, 80),
+    scientificName: cleanOptionalText(obj.scientificName, 100),
     baseFrequencyDays,
     checkDepthMinCm,
     checkDepthMaxCm,
     checkDepthLabel: cleanOptionalText(obj.checkDepthLabel, 140),
+    seasonalDepthCm,
     waterFactor,
     noDrainageSensitivity,
     careTip: cleanOptionalText(obj.careTip, 220),
+    evaluatedForPotSize,
+    evaluatedForMaterial,
+    evaluatedForLocation,
+    evaluatedForDrainage,
+    evaluationModel: cleanOptionalText(obj.evaluationModel, 80),
+    evaluatedAt: cleanOptionalText(obj.evaluatedAt, 40),
+  };
+}
+
+const DEFAULT_SPRING_MD_DEPTH: Record<SpeciesProfile, [number, number]> = {
+  succulent: [5, 7],
+  thirsty: [2, 3],
+  mediterranean: [3, 5],
+  tropical: [3, 4],
+};
+
+/**
+ * Υπολογίζει δυναμικά το βάθος ελέγχου χώματος (σε εκ.) ανάλογα με τη γλάστρα και την εποχή.
+ */
+export function computeEffectiveCheckDepth(params: {
+  profile: SpeciesProfile;
+  potSize: PotSize;
+  season: SeasonKey;
+  careProfile?: PlantCareProfile | null;
+}): SeasonalDepthRange {
+  const { profile, potSize, season, careProfile } = params;
+  const maxAllowed = POT_MAX_CHECK_DEPTH_CM[potSize];
+
+  if (careProfile?.seasonalDepthCm) {
+    const baseRange = careProfile.seasonalDepthCm[season];
+    const scale =
+      careProfile.evaluatedForPotSize && careProfile.evaluatedForPotSize !== potSize
+        ? POT_DEPTH_SCALE[potSize] / POT_DEPTH_SCALE[careProfile.evaluatedForPotSize]
+        : 1.0;
+
+    const scaledMin = Math.max(1, Math.min(maxAllowed, Math.round(baseRange.minCm * scale)));
+    const scaledMax = Math.max(1, Math.min(maxAllowed, Math.round(baseRange.maxCm * scale)));
+    return {
+      minCm: Math.min(scaledMin, scaledMax),
+      maxCm: Math.max(scaledMin, scaledMax),
+    };
+  }
+
+  if (careProfile) {
+    const referenceScale = POT_DEPTH_SCALE[careProfile.evaluatedForPotSize ?? "md"];
+    const scaleFactor = (POT_DEPTH_SCALE[potSize] / referenceScale) * SEASON_DEPTH_FACTOR[season];
+    const scaledMin = Math.max(
+      1,
+      Math.min(maxAllowed, Math.round(careProfile.checkDepthMinCm * scaleFactor))
+    );
+    const scaledMax = Math.max(
+      1,
+      Math.min(maxAllowed, Math.round(careProfile.checkDepthMaxCm * scaleFactor))
+    );
+    return {
+      minCm: Math.min(scaledMin, scaledMax),
+      maxCm: Math.max(scaledMin, scaledMax),
+    };
+  }
+
+  const [baseMin, baseMax] = DEFAULT_SPRING_MD_DEPTH[profile];
+  const scaleFactor = POT_DEPTH_SCALE[potSize] * SEASON_DEPTH_FACTOR[season];
+  const scaledMin = Math.max(1, Math.min(maxAllowed, Math.round(baseMin * scaleFactor)));
+  const scaledMax = Math.max(1, Math.min(maxAllowed, Math.round(baseMax * scaleFactor)));
+  return {
+    minCm: Math.min(scaledMin, scaledMax),
+    maxCm: Math.max(scaledMin, scaledMax),
   };
 }
 
@@ -372,9 +514,32 @@ function formatDepthRangeLabel(
   minCm: number,
   maxCm: number
 ): string {
-  const range = minCm === maxCm ? `${minCm}` : `${minCm}–${maxCm}`;
+  if (minCm === 1 && maxCm === 1) {
+    if (profile === "thirsty") {
+      return "Μόλις στεγνώσει η επιφάνεια (περίπου 1 εκ. βάθος)";
+    }
+    if (profile === "succulent") {
+      return "Να έχει στεγνώσει εντελώς το χώμα (περίπου 1 εκ. βάθος)";
+    }
+    return "Όταν στεγνώσει το πρώτο 1 εκ. χώματος";
+  }
+
+  if (minCm === maxCm) {
+    if (profile === "succulent") {
+      return `Να έχει στεγνώσει εντελώς το χώμα (περίπου ${minCm} εκ. βάθος)`;
+    }
+    if (profile === "thirsty" && maxCm <= 2) {
+      return `Μόλις στεγνώσει η επιφάνεια (περίπου ${minCm} εκ. βάθος)`;
+    }
+    return `Όταν στεγνώσουν τα πρώτα ${minCm} εκ. χώματος`;
+  }
+
+  const range = `${minCm}–${maxCm}`;
   if (profile === "succulent") {
     return `Να έχει στεγνώσει εντελώς το χώμα (${range} εκ. βάθος)`;
+  }
+  if (profile === "thirsty" && maxCm <= 2) {
+    return `Μόλις στεγνώσει η επιφάνεια (${range} εκ. βάθος)`;
   }
   return `Όταν στεγνώσουν τα πρώτα ${range} εκ. χώματος`;
 }
@@ -448,10 +613,13 @@ export function calculateWateringPlan(
       ? "Προσοχή — γλάστρα χωρίς τρύπες: αυτό το φυτό είναι ευαίσθητο σε στάσιμο νερό, δίνουμε πολύ μικρή δόση."
       : "Γλάστρα χωρίς τρύπες: δίνουμε μειωμένη δόση νερού για να μη σαπίσουν οι ρίζες.";
 
-  const checkDepthLabel = careProfile
-    ? careProfile.checkDepthLabel ||
-      formatDepthRangeLabel(profile, careProfile.checkDepthMinCm, careProfile.checkDepthMaxCm)
-    : getCheckDepthLabel(profile, input.potSize);
+  const depth = computeEffectiveCheckDepth({
+    profile,
+    potSize: input.potSize,
+    season,
+    careProfile,
+  });
+  const checkDepthLabel = formatDepthRangeLabel(profile, depth.minCm, depth.maxCm);
 
   return {
     frequencyDays,
