@@ -17,6 +17,11 @@ import {
   lerpJoints,
   LuffyState,
 } from "@/lib/luffy-brain";
+import {
+  getRigModeForState,
+  LUFFY_RIG_PARTS,
+  LUFFY_RIG_URLS,
+} from "@/lib/luffy-rig";
 import { playLuffySound } from "@/lib/luffy-sound";
 
 const ALL_SCREENS: LuffyScreen[] = [
@@ -140,5 +145,26 @@ describe("Luffy roaming assistant logic, 60fps brain & sounds", () => {
       expect(playLuffySound(reaction, true)).toBe(false);
       expect(playLuffySound(reaction, false)).toBe(false);
     }
+  });
+
+  it("provides valid 3D Disney rig manifest metadata and state-to-rig mappings", () => {
+    expect(LUFFY_RIG_URLS.length).toBeGreaterThanOrEqual(27);
+    for (const part of Object.values(LUFFY_RIG_PARTS)) {
+      expect(part.src).toMatch(/^\/luffy\/rig\/.+\.webp$/);
+      expect(part.w).toBeGreaterThan(0);
+      expect(part.h).toBeGreaterThan(0);
+      expect(Number.isFinite(part.pivotX)).toBe(true);
+      expect(Number.isFinite(part.pivotY)).toBe(true);
+    }
+
+    expect(getRigModeForState("walking", 0.5)).toBe("side");
+    expect(getRigModeForState("sniffing", 1.0)).toBe("side");
+    expect(getRigModeForState("farting", 1.0)).toBe("side");
+    expect(getRigModeForState("sitting", 1.0)).toBe("sit");
+    expect(getRigModeForState("licking", 1.0)).toBe("lick");
+    expect(getRigModeForState("scratching", 1.0)).toBe("scratch");
+    expect(getRigModeForState("pooping", 0.3)).toBe("side");
+    expect(getRigModeForState("pooping", 1.5)).toBe("squat");
+    expect(getRigModeForState("pooping", 3.2)).toBe("side");
   });
 });

@@ -4,7 +4,10 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Volume2, VolumeX, X } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
-import { LuffyPuppet, LuffyPuppetHandle } from "@/components/LuffyPuppet";
+import {
+  LuffyDisneyCanvas,
+  LuffyDisneyCanvasHandle,
+} from "@/components/LuffyDisneyCanvas";
 import {
   getLuffyHint,
   getLuffyReactionBubble,
@@ -108,9 +111,8 @@ export function LuffyStage() {
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const actorRef = useRef<HTMLDivElement | null>(null);
-  const flipRef = useRef<HTMLDivElement | null>(null);
   const bubbleRef = useRef<HTMLDivElement | null>(null);
-  const puppetRef = useRef<LuffyPuppetHandle | null>(null);
+  const canvasRef = useRef<LuffyDisneyCanvasHandle | null>(null);
 
   const [bubbleOpen, setBubbleOpen] = useState(true);
   const [hintIndex, setHintIndex] = useState(0);
@@ -614,7 +616,13 @@ export function LuffyStage() {
         targetJoints,
         1 - Math.exp(-13 * dt)
       );
-      puppetRef.current?.applyJoints(sim.joints);
+      canvasRef.current?.renderFrame(
+        sim.state === "away" ? "sitting" : sim.state,
+        sim.joints,
+        sim.stateElapsed,
+        sim.globalTime,
+        sim.facing
+      );
 
       if (actorRef.current) {
         if (sim.state === "away") {
@@ -623,13 +631,8 @@ export function LuffyStage() {
         } else {
           actorRef.current.style.opacity = "1";
           actorRef.current.style.pointerEvents = "auto";
-          actorRef.current.style.transform = `translate3d(${(sim.x - 72).toFixed(1)}px, ${(sim.y - 118).toFixed(1)}px, 0)`;
+          actorRef.current.style.transform = `translate3d(${(sim.x - 78).toFixed(1)}px, ${(sim.y - 156).toFixed(1)}px, 0)`;
         }
-      }
-
-      if (flipRef.current) {
-        flipRef.current.style.transform =
-          sim.facing === -1 ? "scaleX(-1)" : "scaleX(1)";
       }
 
       if (bubbleRef.current) {
@@ -640,7 +643,7 @@ export function LuffyStage() {
           bubbleRef.current.style.opacity = "1";
           bubbleRef.current.style.pointerEvents = "auto";
           const bx = clamp(sim.x - 110, 12, Math.max(12, stageWidth - 236));
-          const by = Math.max(12, sim.y - 200);
+          const by = Math.max(12, sim.y - 224);
           bubbleRef.current.style.transform = `translate3d(${bx.toFixed(1)}px, ${by.toFixed(1)}px, 0)`;
         }
       }
@@ -746,7 +749,7 @@ export function LuffyStage() {
         </div>
       ))}
 
-      {/* World-anchored fart clouds */}
+      {/* World-anchored 3D Disney volumetric fart clouds */}
       {fartClouds.map((c) => (
         <div
           key={`fart-${c.id}`}
@@ -757,23 +760,29 @@ export function LuffyStage() {
           className="pointer-events-none absolute left-0 top-0"
         >
           <div className="animate-luffy-fart-cloud">
-            <svg viewBox="0 0 72 56" className="h-14 w-16 drop-shadow-sm">
-              <path
-                d="M18,40 C10,40 6,33 9,26 C6,18 14,10 23,13 C28,5 43,5 48,14 C57,12 65,20 62,29 C67,35 61,44 52,43 L22,43 Z"
-                fill="#8CE37D"
-                stroke="#274E2B"
-                strokeWidth="2.6"
-                strokeLinejoin="round"
-              />
-              <circle cx="23" cy="27" r="4" fill="#B7F4AA" />
-              <circle cx="44" cy="21" r="5" fill="#B7F4AA" />
+            <svg viewBox="0 0 80 64" className="h-16 w-18 drop-shadow-md">
+              <defs>
+                <radialGradient id={`fartGrad-${c.id}`} cx="40%" cy="35%" r="65%">
+                  <stop offset="0%" stopColor="#D7FFB8" />
+                  <stop offset="55%" stopColor="#8DE063" />
+                  <stop offset="100%" stopColor="#489E34" />
+                </radialGradient>
+              </defs>
+              <g fill={`url(#fartGrad-${c.id})`}>
+                <circle cx="24" cy="36" r="15" />
+                <circle cx="38" cy="24" r="17" />
+                <circle cx="53" cy="34" r="14" />
+                <circle cx="40" cy="41" r="15" />
+              </g>
+              <circle cx="33" cy="20" r="6" fill="#EEFFD9" opacity="0.7" />
+              <circle cx="50" cy="29" r="4" fill="#EEFFD9" opacity="0.55" />
               <text
-                x="36"
-                y="33"
+                x="40"
+                y="39"
                 textAnchor="middle"
                 fontSize="11"
                 fontWeight="900"
-                fill="#1D3E21"
+                fill="#1D4A18"
               >
                 ΠΡΡΤ!
               </text>
@@ -887,10 +896,10 @@ export function LuffyStage() {
         </div>
       )}
 
-      {/* Roaming 60fps Luffy actor */}
+      {/* Roaming 60fps 3D Disney Luffy actor */}
       <div
         ref={actorRef}
-        className="pointer-events-auto absolute left-0 top-0 h-[128px] w-[144px] transition-opacity duration-200"
+        className="pointer-events-auto absolute left-0 top-0 h-[168px] w-[156px] transition-opacity duration-200"
       >
         <button
           type="button"
@@ -899,9 +908,7 @@ export function LuffyStage() {
           title="Ακούμπησε τον Luffy!"
           className="block h-full w-full cursor-pointer rounded-3xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--btn-primary-bg)]"
         >
-          <div ref={flipRef} className="h-full w-full">
-            <LuffyPuppet ref={puppetRef} className="h-full w-full" />
-          </div>
+          <LuffyDisneyCanvas ref={canvasRef} className="h-full w-full" />
         </button>
       </div>
     </div>

@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
 import { GhibliHeaderBackdrop, ThemePreviewSwatch } from "@/components/GhibliScene";
-import { LuffyPuppet } from "@/components/LuffyPuppet";
+import { LuffyDisneyCanvas } from "@/components/LuffyDisneyCanvas";
 import { formatGreekDate } from "@/lib/dates";
 import {
   getLuffyReactionMeta,
@@ -705,7 +705,7 @@ export default function SettingsPage() {
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[var(--ink-border)]/35 bg-[var(--surface-tinted)]">
-              <LuffyPuppet autoIdle className="h-14 w-14" />
+              <LuffyDisneyCanvas autoIdle className="h-14 w-14" />
             </div>
             <div>
               <h2 className="font-display text-base font-extrabold text-[var(--ink-primary)]">
