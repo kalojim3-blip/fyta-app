@@ -1,17 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
-  getDefaultLuffyPose,
   getLuffyHint,
   getLuffyReactionBubble,
   getLuffyReactionMeta,
-  getNextAutonomousAction,
   getNextLuffyReaction,
-  LUFFY_ALL_SPRITE_URLS,
-  LUFFY_AUTONOMOUS_ACTIONS,
+  inferLuffyScreenFromPath,
+  LUFFY_AWAY_MAX_MS,
+  LUFFY_AWAY_MIN_MS,
   LUFFY_REACTION_ORDER,
   LUFFY_SCREEN_HINTS,
   LuffyScreen,
 } from "@/lib/luffy";
+import {
+  chooseNextLuffyState,
+  computeTargetJoints,
+  lerpJoints,
+  LuffyState,
+} from "@/lib/luffy-brain";
 import { playLuffySound } from "@/lib/luffy-sound";
 
 const ALL_SCREENS: LuffyScreen[] = [
@@ -33,8 +38,23 @@ const ALL_SCREENS: LuffyScreen[] = [
   "wizard_6",
 ];
 
-describe("Luffy assistant logic & sounds", () => {
-  it("provides non-empty Greek hints and valid poses for all 16 screens", () => {
+const ALL_STATES: LuffyState[] = [
+  "entering",
+  "walking",
+  "jumping",
+  "sniffing",
+  "sitting",
+  "licking",
+  "scratching",
+  "farting",
+  "pooping",
+  "barking",
+  "exiting",
+  "away",
+];
+
+describe("Luffy roaming assistant logic, 60fps brain & sounds", () => {
+  it("provides non-empty Greek hints for all 16 screens and infers routes cleanly", () => {
     for (const screen of ALL_SCREENS) {
       const hints = LUFFY_SCREEN_HINTS[screen];
       expect(hints.length).toBeGreaterThanOrEqual(2);
@@ -43,15 +63,17 @@ describe("Luffy assistant logic & sounds", () => {
         expect(hint.trim().length).toBeGreaterThan(10);
         expect(hint).toMatch(/[\u0370-\u03FF]/);
       }
-
-      const pose = getDefaultLuffyPose(screen);
-      expect(["perch-right", "perch-left", "peek-right", "peek-left"]).toContain(
-        pose
-      );
     }
+
+    expect(inferLuffyScreenFromPath("/")).toBe("today_due");
+    expect(inferLuffyScreenFromPath("/plants")).toBe("plants_list");
+    expect(inferLuffyScreenFromPath("/plants/new")).toBe("wizard_0");
+    expect(inferLuffyScreenFromPath("/plants/abc-123")).toBe("plant_detail");
+    expect(inferLuffyScreenFromPath("/plants/abc-123/edit")).toBe("plant_edit");
+    expect(inferLuffyScreenFromPath("/settings")).toBe("settings");
   });
 
-  it("cycles cleanly through all 6 reactions without consecutive duplicates", () => {
+  it("cycles cleanly through all 6 interactive reactions >= 2.5s each", () => {
     const seq = [];
     let current = getNextLuffyReaction(null);
     seq.push(current);
@@ -64,44 +86,56 @@ describe("Luffy assistant logic & sounds", () => {
 
     expect(seq).toEqual([...LUFFY_REACTION_ORDER]);
     expect(getNextLuffyReaction(current)).toBe(seq[0]);
-  });
-
-  it("cycles cleanly across autonomous living dog actions", () => {
-    const seq = [];
-    let current = getNextAutonomousAction(null);
-    seq.push(current);
-    for (let i = 1; i < LUFFY_AUTONOMOUS_ACTIONS.length; i += 1) {
-      const next = getNextAutonomousAction(current);
-      expect(next).not.toBe(current);
-      seq.push(next);
-      current = next;
-    }
-
-    expect(seq).toEqual([...LUFFY_AUTONOMOUS_ACTIONS]);
-    expect(getNextAutonomousAction(current)).toBe(seq[0]);
-  });
-
-  it("ensures every reaction runs >= 2 seconds with valid webp sprites & Greek text", () => {
-    expect(LUFFY_ALL_SPRITE_URLS).toHaveLength(6);
-    for (const url of LUFFY_ALL_SPRITE_URLS) {
-      expect(url).toMatch(/^\/luffy\/.+\.webp$/);
-    }
 
     for (const reaction of LUFFY_REACTION_ORDER) {
       const meta = getLuffyReactionMeta(reaction);
       expect(meta.label).toMatch(/[\u0370-\u03FF]/);
       expect(meta.badge.trim().length).toBeGreaterThan(0);
-      expect(meta.sprite).toMatch(/^\/luffy\/.+\.webp$/);
-      expect(meta.animationClass).toMatch(/^luffy-react-/);
-      expect(meta.durationMs).toBeGreaterThanOrEqual(2000);
+      expect(meta.durationMs).toBeGreaterThanOrEqual(2500);
       expect(meta.particles.length).toBeGreaterThanOrEqual(2);
-
-      const bubble = getLuffyReactionBubble(reaction, 0);
-      expect(bubble).toMatch(/[\u0370-\u03FF]/);
+      expect(getLuffyReactionBubble(reaction, 0)).toMatch(/[\u0370-\u03FF]/);
     }
   });
 
-  it("playLuffySound safely returns false in Node or when muted for all 6 reactions", () => {
+  it("computes finite joints for all 12 states and ensures sitting is continuously alive", () => {
+    for (const st of ALL_STATES) {
+      const j = computeTargetJoints(st, 1.1, 2.3, 0.4);
+      for (const value of Object.values(j)) {
+        expect(Number.isFinite(value)).toBe(true);
+      }
+    }
+
+    // Verify sitting has continuous subtle breathing/tail/head/tongue motion (never frozen)
+    const sitA = computeTargetJoints("sitting", 0.2, 0.2, 0);
+    const sitB = computeTargetJoints("sitting", 0.95, 0.95, 0);
+    expect(sitA.sitBlend).toBe(1);
+    expect(sitB.sitBlend).toBe(1);
+    expect(sitA.tailAngle).not.toBeCloseTo(sitB.tailAngle, 1);
+    expect(sitA.headAngle).not.toBeCloseTo(sitB.headAngle, 1);
+    expect(sitA.bodyY).not.toBeCloseTo(sitB.bodyY, 1);
+
+    // Verify walking moves diagonal legs smoothly
+    const walkA = computeTargetJoints("walking", 0.1, 0.1, 0);
+    const walkB = computeTargetJoints("walking", 0.35, 0.35, 0);
+    expect(walkA.frontNearAngle).not.toBeCloseTo(walkB.frontNearAngle, 1);
+
+    // Verify lerpJoints interpolates cleanly
+    const blended = lerpJoints(sitA, walkB, 0.5);
+    expect(blended.sitBlend).toBeCloseTo(0.5, 4);
+  });
+
+  it("plans natural roaming, exit, short away duration, and re-entry", () => {
+    expect(LUFFY_AWAY_MIN_MS).toBeGreaterThanOrEqual(2000);
+    expect(LUFFY_AWAY_MAX_MS).toBeLessThanOrEqual(6000);
+
+    expect(chooseNextLuffyState("away", 0, null)).toBe("entering");
+    expect(chooseNextLuffyState("exiting", 5, null)).toBe("away");
+    expect(chooseNextLuffyState("sitting", 5, "licking")).toBe("exiting");
+    expect(chooseNextLuffyState("entering", 0, null, () => 0.2)).toBe("sniffing");
+    expect(chooseNextLuffyState("entering", 0, null, () => 0.8)).toBe("sitting");
+  });
+
+  it("playLuffySound safely returns false in Node or when muted for all 6 actions", () => {
     for (const reaction of LUFFY_REACTION_ORDER) {
       expect(playLuffySound(reaction, true)).toBe(false);
       expect(playLuffySound(reaction, false)).toBe(false);

@@ -1,4 +1,4 @@
-import type { LuffyReactionType } from "./luffy";
+import type { LuffyActionType } from "./luffy";
 
 let sharedAudioCtx: AudioContext | null = null;
 
@@ -97,8 +97,49 @@ function playYip(
   noiseSrc.stop(startTime + 0.05);
 }
 
+function playSniffSound(ctx: AudioContext, master: GainNode, now: number) {
+  // 5 authentic soft puppy nose-sniffing air bursts (right then left)
+  [0, 0.22, 0.44, 0.95, 1.18].forEach((offset, idx) => {
+    const start = now + offset;
+    const dur = 0.095;
+    const src = ctx.createBufferSource();
+    src.buffer = createNoiseBuffer(ctx, dur);
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(idx < 3 ? 1750 : 2150, start);
+    filter.Q.setValueAtTime(2.4, start);
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.001, start);
+    env.gain.linearRampToValueAtTime(0.45, start + 0.022);
+    env.gain.exponentialRampToValueAtTime(0.001, start + dur);
+
+    src.connect(filter);
+    filter.connect(env);
+    env.connect(master);
+    src.start(start);
+    src.stop(start + dur + 0.015);
+  });
+
+  // Tiny curious puppy hum at 1.4s
+  const humStart = now + 1.4;
+  const hum = ctx.createOscillator();
+  const humGain = ctx.createGain();
+  hum.type = "sine";
+  hum.frequency.setValueAtTime(390, humStart);
+  hum.frequency.exponentialRampToValueAtTime(510, humStart + 0.16);
+  humGain.gain.setValueAtTime(0.001, humStart);
+  humGain.gain.linearRampToValueAtTime(0.26, humStart + 0.04);
+  humGain.gain.exponentialRampToValueAtTime(0.001, humStart + 0.2);
+
+  hum.connect(humGain);
+  humGain.connect(master);
+  hum.start(humStart);
+  hum.stop(humStart + 0.22);
+}
+
 function playLickSound(ctx: AudioContext, master: GainNode, now: number) {
-  // 4 cute soft puppy slurp/lick lip-smacks
   [0, 0.45, 0.92, 1.38].forEach((offset, idx) => {
     const start = now + offset;
     const dur = 0.17;
@@ -128,7 +169,6 @@ function playLickSound(ctx: AudioContext, master: GainNode, now: number) {
     osc.start(start);
     osc.stop(start + dur + 0.02);
 
-    // Soft wet brush
     const noiseSrc = ctx.createBufferSource();
     noiseSrc.buffer = createNoiseBuffer(ctx, 0.11);
     const nFilter = ctx.createBiquadFilter();
@@ -147,7 +187,6 @@ function playLickSound(ctx: AudioContext, master: GainNode, now: number) {
     noiseSrc.stop(start + 0.12);
   });
 
-  // Content happy puppy sigh at the end
   const sighStart = now + 1.85;
   const sigh = ctx.createOscillator();
   const sighGain = ctx.createGain();
@@ -165,8 +204,7 @@ function playLickSound(ctx: AudioContext, master: GainNode, now: number) {
 }
 
 function playScratchSound(ctx: AudioContext, master: GainNode, now: number) {
-  // 2 rapid bursts of hind-leg fur scratching over ~2.1s
-  const bursts = [0.05, 1.05];
+  const bursts = [0.25, 1.55];
   bursts.forEach((burstStart) => {
     for (let i = 0; i < 6; i += 1) {
       const start = now + burstStart + i * 0.12;
@@ -192,8 +230,7 @@ function playScratchSound(ctx: AudioContext, master: GainNode, now: number) {
     }
   });
 
-  // Blissful soft puppy groan during scratching
-  const humStart = now + 0.3;
+  const humStart = now + 0.45;
   const hum = ctx.createOscillator();
   const humGain = ctx.createGain();
   hum.type = "triangle";
@@ -211,7 +248,7 @@ function playScratchSound(ctx: AudioContext, master: GainNode, now: number) {
 }
 
 function playFartSound(ctx: AudioContext, master: GainNode, now: number) {
-  // Hilarious low raspberry wobble fart
+  const start = now + 0.52;
   const dur = 0.95;
   const osc = ctx.createOscillator();
   const sub = ctx.createOscillator();
@@ -223,29 +260,29 @@ function playFartSound(ctx: AudioContext, master: GainNode, now: number) {
   osc.type = "sawtooth";
   sub.type = "square";
 
-  osc.frequency.setValueAtTime(135, now);
-  osc.frequency.exponentialRampToValueAtTime(62, now + dur);
+  osc.frequency.setValueAtTime(135, start);
+  osc.frequency.exponentialRampToValueAtTime(62, start + dur);
 
-  sub.frequency.setValueAtTime(68, now);
-  sub.frequency.exponentialRampToValueAtTime(36, now + dur);
+  sub.frequency.setValueAtTime(68, start);
+  sub.frequency.exponentialRampToValueAtTime(36, start + dur);
 
   lfo.type = "sine";
-  lfo.frequency.setValueAtTime(26, now);
-  lfo.frequency.linearRampToValueAtTime(16, now + dur);
-  lfoGain.gain.setValueAtTime(0.4, now);
+  lfo.frequency.setValueAtTime(26, start);
+  lfo.frequency.linearRampToValueAtTime(16, start + dur);
+  lfoGain.gain.setValueAtTime(0.4, start);
 
   filter.type = "lowpass";
-  filter.frequency.setValueAtTime(420, now);
-  filter.frequency.exponentialRampToValueAtTime(220, now + dur);
-  filter.Q.setValueAtTime(3.2, now);
+  filter.frequency.setValueAtTime(420, start);
+  filter.frequency.exponentialRampToValueAtTime(220, start + dur);
+  filter.Q.setValueAtTime(3.2, start);
 
-  env.gain.setValueAtTime(0.001, now);
-  env.gain.linearRampToValueAtTime(0.95, now + 0.04);
-  env.gain.setValueAtTime(0.85, now + dur * 0.7);
-  env.gain.exponentialRampToValueAtTime(0.001, now + dur);
+  env.gain.setValueAtTime(0.001, start);
+  env.gain.linearRampToValueAtTime(0.95, start + 0.04);
+  env.gain.setValueAtTime(0.85, start + dur * 0.7);
+  env.gain.exponentialRampToValueAtTime(0.001, start + dur);
 
   const subGain = ctx.createGain();
-  subGain.gain.setValueAtTime(0.4, now);
+  subGain.gain.setValueAtTime(0.4, start);
 
   lfo.connect(lfoGain);
   lfoGain.connect(env.gain);
@@ -256,15 +293,14 @@ function playFartSound(ctx: AudioContext, master: GainNode, now: number) {
   filter.connect(env);
   env.connect(master);
 
-  osc.start(now);
-  sub.start(now);
-  lfo.start(now);
-  osc.stop(now + dur + 0.02);
-  sub.stop(now + dur + 0.02);
-  lfo.stop(now + dur + 0.02);
+  osc.start(start);
+  sub.start(start);
+  lfo.start(start);
+  osc.stop(start + dur + 0.02);
+  sub.stop(start + dur + 0.02);
+  lfo.stop(start + dur + 0.02);
 
-  // Cheeky little squeak end-poot!
-  const squeakStart = now + 1.05;
+  const squeakStart = start + 1.04;
   const squeak = ctx.createOscillator();
   const squeakFilter = ctx.createBiquadFilter();
   const squeakGain = ctx.createGain();
@@ -285,24 +321,24 @@ function playFartSound(ctx: AudioContext, master: GainNode, now: number) {
 }
 
 function playPoopSound(ctx: AudioContext, master: GainNode, now: number) {
-  // 1) Cute tiny straining hum (0.2s - 0.9s)
-  const strainStart = now + 0.2;
+  // 1) Effort hum during squat (0.9s - 2.0s)
+  const strainStart = now + 0.9;
   const strain = ctx.createOscillator();
   const strainGain = ctx.createGain();
   strain.type = "triangle";
   strain.frequency.setValueAtTime(235, strainStart);
-  strain.frequency.linearRampToValueAtTime(290, strainStart + 0.35);
-  strain.frequency.linearRampToValueAtTime(230, strainStart + 0.7);
+  strain.frequency.linearRampToValueAtTime(295, strainStart + 0.5);
+  strain.frequency.linearRampToValueAtTime(225, strainStart + 1.0);
   strainGain.gain.setValueAtTime(0.001, strainStart);
-  strainGain.gain.linearRampToValueAtTime(0.32, strainStart + 0.15);
-  strainGain.gain.exponentialRampToValueAtTime(0.001, strainStart + 0.72);
+  strainGain.gain.linearRampToValueAtTime(0.32, strainStart + 0.2);
+  strainGain.gain.exponentialRampToValueAtTime(0.001, strainStart + 1.05);
   strain.connect(strainGain);
   strainGain.connect(master);
   strain.start(strainStart);
-  strain.stop(strainStart + 0.75);
+  strain.stop(strainStart + 1.1);
 
-  // 2) Cartoon wet "plop!" at 1.2s
-  const plopStart = now + 1.2;
+  // 2) Cartoon wet "plop!" at 2.3s
+  const plopStart = now + 2.3;
   const plop = ctx.createOscillator();
   const plopGain = ctx.createGain();
   plop.type = "sine";
@@ -317,7 +353,6 @@ function playPoopSound(ctx: AudioContext, master: GainNode, now: number) {
   plop.start(plopStart);
   plop.stop(plopStart + 0.16);
 
-  // Soft splash snap
   const splashSrc = ctx.createBufferSource();
   splashSrc.buffer = createNoiseBuffer(ctx, 0.06);
   const splashFilter = ctx.createBiquadFilter();
@@ -332,86 +367,20 @@ function playPoopSound(ctx: AudioContext, master: GainNode, now: number) {
   splashSrc.start(plopStart);
   splashSrc.stop(plopStart + 0.07);
 
-  // 3) Cheerful proud relieved double-yip at 2.15s
-  playYip(ctx, master, now + 2.15, 540, 820, 410, 0.12);
-  playYip(ctx, master, now + 2.33, 600, 900, 460, 0.13);
+  // 3) Cheerful proud double-yip at 3.1s
+  playYip(ctx, master, now + 3.1, 540, 820, 410, 0.12);
+  playYip(ctx, master, now + 3.28, 600, 900, 460, 0.13);
 }
 
 function playBarkSound(ctx: AudioContext, master: GainNode, now: number) {
-  playYip(ctx, master, now, 520, 780, 360, 0.13);
-  playYip(ctx, master, now + 0.22, 580, 860, 390, 0.14);
-  playYip(ctx, master, now + 0.78, 540, 810, 370, 0.13);
-  playYip(ctx, master, now + 1.02, 620, 910, 420, 0.15);
-}
-
-function playPlaySound(ctx: AudioContext, master: GainNode, now: number) {
-  // Playful mini-growl
-  const growl = ctx.createOscillator();
-  const lfo = ctx.createOscillator();
-  const lfoGain = ctx.createGain();
-  const filter = ctx.createBiquadFilter();
-  const growlEnv = ctx.createGain();
-
-  growl.type = "sawtooth";
-  growl.frequency.setValueAtTime(145, now);
-  lfo.type = "sine";
-  lfo.frequency.setValueAtTime(24, now);
-  lfoGain.gain.setValueAtTime(0.24, now);
-  filter.type = "lowpass";
-  filter.frequency.setValueAtTime(520, now);
-
-  growlEnv.gain.setValueAtTime(0.001, now);
-  growlEnv.gain.linearRampToValueAtTime(0.5, now + 0.04);
-  growlEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
-
-  lfo.connect(lfoGain);
-  lfoGain.connect(growlEnv.gain);
-  growl.connect(filter);
-  filter.connect(growlEnv);
-  growlEnv.connect(master);
-
-  growl.start(now);
-  lfo.start(now);
-  growl.stop(now + 0.3);
-  lfo.stop(now + 0.3);
-
-  // Cute chomp snap
-  const popStart = now + 0.38;
-  const pop = ctx.createOscillator();
-  const popGain = ctx.createGain();
-  pop.type = "sine";
-  pop.frequency.setValueAtTime(220, popStart);
-  pop.frequency.exponentialRampToValueAtTime(90, popStart + 0.09);
-  popGain.gain.setValueAtTime(0.001, popStart);
-  popGain.gain.linearRampToValueAtTime(0.85, popStart + 0.01);
-  popGain.gain.exponentialRampToValueAtTime(0.001, popStart + 0.1);
-  pop.connect(popGain);
-  popGain.connect(master);
-  pop.start(popStart);
-  pop.stop(popStart + 0.11);
-
-  // Joyful 3-note chime + happy chirp
-  const notes = [523.25, 659.25, 783.99];
-  notes.forEach((freq, idx) => {
-    const start = now + 0.62 + idx * 0.16;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(freq, start);
-    gain.gain.setValueAtTime(0.001, start);
-    gain.gain.linearRampToValueAtTime(0.5, start + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.25);
-    osc.connect(gain);
-    gain.connect(master);
-    osc.start(start);
-    osc.stop(start + 0.27);
-  });
-
-  playYip(ctx, master, now + 1.25, 620, 940, 440, 0.14);
+  playYip(ctx, master, now + 0.1, 520, 780, 360, 0.13);
+  playYip(ctx, master, now + 0.65, 580, 860, 390, 0.14);
+  playYip(ctx, master, now + 1.3, 540, 810, 370, 0.13);
+  playYip(ctx, master, now + 1.85, 620, 910, 420, 0.15);
 }
 
 export function playLuffySound(
-  type: LuffyReactionType,
+  type: LuffyActionType,
   muted = false
 ): boolean {
   if (muted) return false;
@@ -426,6 +395,9 @@ export function playLuffySound(
     master.connect(ctx.destination);
 
     switch (type) {
+      case "sniff":
+        playSniffSound(ctx, master, now);
+        break;
       case "lick":
         playLickSound(ctx, master, now);
         break;
@@ -440,9 +412,6 @@ export function playLuffySound(
         break;
       case "bark":
         playBarkSound(ctx, master, now);
-        break;
-      case "play":
-        playPlaySound(ctx, master, now);
         break;
     }
     return true;

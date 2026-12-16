@@ -16,52 +16,29 @@ export type LuffyScreen =
   | "wizard_5"
   | "wizard_6";
 
-export type LuffyPose = "perch-right" | "perch-left" | "peek-right" | "peek-left";
-
-export type LuffyReactionType =
+export type LuffyActionType =
+  | "sniff"
   | "lick"
   | "scratch"
   | "fart"
   | "poop"
-  | "bark"
-  | "play";
+  | "bark";
+
+export type LuffyReactionType = LuffyActionType;
 
 export const LUFFY_MUTED_KEY = "fyta_luffy_muted";
 export const LUFFY_VISIBLE_KEY = "fyta_luffy_visible";
 
-export const LUFFY_SPRITES = {
-  idle1: "/luffy/idle-1.webp",
-  idle2: "/luffy/idle-2.webp",
-  lick: "/luffy/lick.webp",
-  scratch: "/luffy/scratch.webp",
-  fart: "/luffy/fart.webp",
-  poop: "/luffy/poop.webp",
-} as const;
+export const LUFFY_AWAY_MIN_MS = 3000;
+export const LUFFY_AWAY_MAX_MS = 4800;
 
-export const LUFFY_ALL_SPRITE_URLS: readonly string[] = [
-  LUFFY_SPRITES.idle1,
-  LUFFY_SPRITES.idle2,
-  LUFFY_SPRITES.lick,
-  LUFFY_SPRITES.scratch,
-  LUFFY_SPRITES.fart,
-  LUFFY_SPRITES.poop,
-];
-
-export const LUFFY_REACTION_ORDER: readonly LuffyReactionType[] = [
+export const LUFFY_REACTION_ORDER: readonly LuffyActionType[] = [
+  "sniff",
   "lick",
   "scratch",
   "fart",
   "poop",
   "bark",
-  "play",
-];
-
-export const LUFFY_AUTONOMOUS_ACTIONS: readonly LuffyReactionType[] = [
-  "lick",
-  "scratch",
-  "fart",
-  "poop",
-  "play",
 ];
 
 export const LUFFY_SCREEN_HINTS: Record<LuffyScreen, readonly string[]> = {
@@ -135,114 +112,88 @@ export const LUFFY_SCREEN_HINTS: Record<LuffyScreen, readonly string[]> = {
   ],
 };
 
-export const LUFFY_DEFAULT_POSES: Record<LuffyScreen, LuffyPose> = {
-  today_due: "perch-right",
-  today_done: "perch-right",
-  today_empty: "perch-right",
-  plants_list: "peek-left",
-  plant_detail: "perch-right",
-  plant_edit: "peek-right",
-  settings: "perch-right",
-  login_profiles: "perch-right",
-  login_pin: "peek-right",
-  wizard_0: "perch-right",
-  wizard_1: "peek-left",
-  wizard_2: "perch-right",
-  wizard_3: "peek-left",
-  wizard_4: "perch-right",
-  wizard_5: "peek-left",
-  wizard_6: "perch-right",
-};
-
 export interface LuffyReactionMeta {
   label: string;
-  sprite: string;
-  endSprite?: string;
   bubbles: readonly string[];
   badge: string;
   particles: readonly string[];
-  animationClass: string;
   durationMs: number;
 }
 
-export const LUFFY_REACTIONS: Record<LuffyReactionType, LuffyReactionMeta> = {
+export const LUFFY_REACTIONS: Record<LuffyActionType, LuffyReactionMeta> = {
+  sniff: {
+    label: "Μυρίζει γύρω-γύρω",
+    bubbles: [
+      "Σνιφ-σνιφ! Κάποιο φυτό έχει φρέσκο βρεγμένο χώμα εδώ κοντά!",
+      "Σνιφ-σνιφ! Εξερευνώ την οθόνη να δω τι γίνεται!",
+    ],
+    badge: "Σνιφ-σνιφ!",
+    particles: ["👃", "✨"],
+    durationMs: 2800,
+  },
   lick: {
     label: "Γλείψιμο πατούσας",
-    sprite: LUFFY_SPRITES.lick,
     bubbles: [
       "Σλουρπ! Καθαρίζω το πατουσάκι μου για να είμαι όμορφος!",
-      "Μμμμ, σλουρπ! Μυρίζει φρέσκο χώμα και λιχουδιά!",
+      "Μμμμ, σλουρπ! Γλείφω την πατούσα μου σαν καλό σκυλάκι!",
     ],
     badge: "Σλουρπ!",
     particles: ["👅", "💦"],
-    animationClass: "luffy-react-lick",
-    durationMs: 2600,
+    durationMs: 3000,
   },
   scratch: {
     label: "Ξύσιμο πίσω από το αυτί",
-    sprite: LUFFY_SPRITES.scratch,
     bubbles: [
       "Ξυς-ξυς-ξυς! Αχ, αυτό το σημείο πίσω από το αυτί είναι τέλειο!",
       "Ξυς-ξυς! Με έφαγε λίγο το αυτάκι μου!",
     ],
     badge: "Ξυς-ξυς!",
     particles: ["🐾", "Ξυς!"],
-    animationClass: "luffy-react-scratch",
-    durationMs: 2800,
+    durationMs: 3200,
   },
   fart: {
     label: "Πονηρό κλάνισμα",
-    sprite: LUFFY_SPRITES.fart,
-    endSprite: LUFFY_SPRITES.idle2,
     bubbles: [
       "Ούπς! Πρρρτ... Δεν ήμουν εγώ, η γλάστρα έφταιγε!",
       "Χεχε... ξέφυγε ένα μικρό πονηρό συννεφάκι!",
     ],
     badge: "Πρρρτ!",
     particles: ["💨", "Χεχε!"],
-    animationClass: "luffy-react-fart",
-    durationMs: 2700,
+    durationMs: 3000,
   },
   poop: {
-    label: "Κάνει κακά στο χείλος",
-    sprite: LUFFY_SPRITES.poop,
-    endSprite: LUFFY_SPRITES.idle1,
+    label: "Κάνει κακά & τινάζει τα πόδια",
     bubbles: [
       "Χμμμ... ένα δευτερόλεπτο... ΠΛΟΠ! Φυσικό λίπασμα για τα φυτά!",
-      "Ααααχ, ξαλάφρωσα! Τώρα είμαι έτοιμος για βόλτα!",
+      "Ααααχ, ξαλάφρωσα! Τινάζω τα ποδαράκια μου και φεύγω!",
     ],
     badge: "Κακά! 💩",
     particles: ["💩", "✨"],
-    animationClass: "luffy-react-poop",
-    durationMs: 3200,
+    durationMs: 4200,
   },
   bark: {
     label: "Χαρούμενο γάβγισμα",
-    sprite: LUFFY_SPRITES.idle1,
-    endSprite: LUFFY_SPRITES.idle2,
     bubbles: [
       "Γουφ! Γουφ! Γουφ! Είμαι όλος ενθουσιασμός για τον κήπο!",
       "Γουφ-γουφ! Έλα να δούμε ποιο φυτό διψάει!",
     ],
     badge: "Γουφ!",
     particles: ["🐾", "Γουφ!"],
-    animationClass: "luffy-react-bark",
-    durationMs: 2400,
-  },
-  play: {
-    label: "Παιχνιδιάρικο χάδι & δάγκωμα",
-    sprite: LUFFY_SPRITES.idle2,
-    endSprite: LUFFY_SPRITES.lick,
-    bubbles: [
-      "Νιαμ-νιαμ! Τρίβομαι και δαγκώνω παιχνιδιάρικα την κάρτα!",
-      "Γιούπι! Θέλω παιχνίδι, χάδια και βόλτα στα φυτά!",
-    ],
-    badge: "Παιχνίδι!",
-    particles: ["💛", "✨"],
-    animationClass: "luffy-react-play",
-    durationMs: 2600,
+    durationMs: 2500,
   },
 };
+
+export function inferLuffyScreenFromPath(pathname: string): LuffyScreen {
+  if (!pathname || pathname === "/") return "today_due";
+  if (pathname === "/plants") return "plants_list";
+  if (pathname === "/plants/new") return "wizard_0";
+  if (pathname.startsWith("/plants/") && pathname.endsWith("/edit")) {
+    return "plant_edit";
+  }
+  if (pathname.startsWith("/plants/")) return "plant_detail";
+  if (pathname === "/settings") return "settings";
+  return "today_due";
+}
 
 export function getLuffyHint(screen: LuffyScreen, index = 0): string {
   const hints = LUFFY_SCREEN_HINTS[screen];
@@ -253,34 +204,21 @@ export function getLuffyHint(screen: LuffyScreen, index = 0): string {
   return hints[safeIndex];
 }
 
-export function getDefaultLuffyPose(screen: LuffyScreen): LuffyPose {
-  return LUFFY_DEFAULT_POSES[screen] ?? "perch-right";
-}
-
 export function getNextLuffyReaction(
-  last?: LuffyReactionType | null
-): LuffyReactionType {
+  last?: LuffyActionType | null
+): LuffyActionType {
   if (!last) return LUFFY_REACTION_ORDER[0];
   const idx = LUFFY_REACTION_ORDER.indexOf(last);
   if (idx === -1) return LUFFY_REACTION_ORDER[0];
   return LUFFY_REACTION_ORDER[(idx + 1) % LUFFY_REACTION_ORDER.length];
 }
 
-export function getNextAutonomousAction(
-  last?: LuffyReactionType | null
-): LuffyReactionType {
-  if (!last) return LUFFY_AUTONOMOUS_ACTIONS[0];
-  const idx = LUFFY_AUTONOMOUS_ACTIONS.indexOf(last);
-  if (idx === -1) return LUFFY_AUTONOMOUS_ACTIONS[0];
-  return LUFFY_AUTONOMOUS_ACTIONS[(idx + 1) % LUFFY_AUTONOMOUS_ACTIONS.length];
-}
-
-export function getLuffyReactionMeta(type: LuffyReactionType): LuffyReactionMeta {
+export function getLuffyReactionMeta(type: LuffyActionType): LuffyReactionMeta {
   return LUFFY_REACTIONS[type];
 }
 
 export function getLuffyReactionBubble(
-  type: LuffyReactionType,
+  type: LuffyActionType,
   tapCount = 0
 ): string {
   const meta = LUFFY_REACTIONS[type];

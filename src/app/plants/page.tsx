@@ -5,7 +5,6 @@ import Link from "next/link";
 import { ChevronRight, Loader2, MapPin, Plus, Search } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
 import { CartoonPlantIcon } from "@/components/GhibliScene";
-import { LuffyBuddy } from "@/components/LuffyBuddy";
 import { formatGreekDate } from "@/lib/dates";
 import {
   LOCATION_LABELS,
@@ -115,25 +114,21 @@ export default function PlantsListPage() {
           <Loader2 className="h-7 w-7 animate-spin text-[var(--btn-primary-bg)]" />
         </div>
       ) : filtered.length === 0 ? (
-        <div>
-          <LuffyBuddy screen="plants_list" pose="peek-left" />
-          <div className="ghibli-card p-6 text-center">
-            <p className="text-sm font-bold text-[var(--ink-secondary)]">
-              {plants.length === 0
-                ? "Δεν υπάρχουν φυτά ακόμη. Πατήστε «Προσθήκη» για να ξεκινήσετε."
-                : "Δεν βρέθηκαν φυτά με αυτά τα κριτήρια."}
-            </p>
-          </div>
+        <div className="ghibli-card p-6 text-center">
+          <p className="text-sm font-bold text-[var(--ink-secondary)]">
+            {plants.length === 0
+              ? "Δεν υπάρχουν φυτά ακόμη. Πατήστε «Προσθήκη» για να ξεκινήσετε."
+              : "Δεν βρέθηκαν φυτά με αυτά τα κριτήρια."}
+          </p>
         </div>
       ) : (
         <div className="space-y-3">
-          {filtered.map((plant, idx) => (
-            <div key={plant.id}>
-              {idx === 0 && <LuffyBuddy screen="plants_list" pose="peek-left" />}
-              <Link
-                href={`/plants/${plant.id}`}
-                className="ghibli-card flex items-center gap-3.5 p-3.5 transition active:translate-y-0.5"
-              >
+          {filtered.map((plant) => (
+            <Link
+              key={plant.id}
+              href={`/plants/${plant.id}`}
+              className="ghibli-card flex items-center gap-3.5 p-3.5 transition active:translate-y-0.5"
+            >
               {plant.photo_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -174,7 +169,6 @@ export default function PlantsListPage() {
 
               <ChevronRight className="h-5 w-5 shrink-0 text-[var(--ink-secondary)]" />
             </Link>
-            </div>
           ))}
         </div>
       )}

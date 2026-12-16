@@ -12,13 +12,12 @@ import {
   Ruler,
   SunSnow,
 } from "lucide-react";
-import { useAppContext } from "@/components/AppContext";
+import { useAppContext, useLuffyScreen } from "@/components/AppContext";
 import {
   CartoonAllDoneScene,
   CartoonPlantIcon,
   GhibliHeaderBackdrop,
 } from "@/components/GhibliScene";
-import { LuffyBuddy } from "@/components/LuffyBuddy";
 import { formatGreekDate } from "@/lib/dates";
 import { LOCATION_LABELS, PlantWithMeta } from "@/lib/types";
 
@@ -99,6 +98,16 @@ export default function TodayPage() {
     .sort((a, b) => a.days_until_check - b.days_until_check)
     .slice(0, 4);
 
+  useLuffyScreen(
+    loading
+      ? null
+      : plants.length === 0
+        ? "today_empty"
+        : duePlants.length === 0
+          ? "today_done"
+          : "today_due"
+  );
+
   const seasonLabel = plants[0]?.plan.seasonLabel;
 
   return (
@@ -166,29 +175,26 @@ export default function TodayPage() {
           </button>
         </div>
       ) : plants.length === 0 ? (
-        <div>
-          <LuffyBuddy screen="today_empty" pose="perch-right" />
-          <div className="ghibli-hero relative overflow-hidden p-7 text-center">
-            <GhibliHeaderBackdrop theme={theme} />
-            <div className="relative z-10">
-              <div className="mx-auto mb-3 flex h-20 w-24 items-center justify-center rounded-3xl border-2 border-white/50 bg-white/20 p-2 backdrop-blur-sm">
-                <CartoonAllDoneScene className="h-16 w-20" />
-              </div>
-              <h2 className="font-display text-xl font-extrabold text-white">
-                Δεν έχετε προσθέσει ακόμη φυτά
-              </h2>
-              <p className="mt-1.5 text-sm leading-relaxed text-white/95">
-                Βγάλτε μια φωτογραφία και θα αναγνωρίσουμε αυτόματα το φυτό, τη γλάστρα και
-                πόσο νερό χρειάζεται.
-              </p>
-              <Link
-                href="/plants/new"
-                className="ghibli-btn-surface mt-5 inline-flex min-h-[50px] items-center justify-center gap-2 rounded-2xl px-6 text-sm font-extrabold"
-              >
-                <Plus className="h-4 w-4" />
-                Προσθήκη πρώτου φυτού
-              </Link>
+        <div className="ghibli-hero relative overflow-hidden p-7 text-center">
+          <GhibliHeaderBackdrop theme={theme} />
+          <div className="relative z-10">
+            <div className="mx-auto mb-3 flex h-20 w-24 items-center justify-center rounded-3xl border-2 border-white/50 bg-white/20 p-2 backdrop-blur-sm">
+              <CartoonAllDoneScene className="h-16 w-20" />
             </div>
+            <h2 className="font-display text-xl font-extrabold text-white">
+              Δεν έχετε προσθέσει ακόμη φυτά
+            </h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-white/95">
+              Βγάλτε μια φωτογραφία και θα αναγνωρίσουμε αυτόματα το φυτό, τη γλάστρα και
+              πόσο νερό χρειάζεται.
+            </p>
+            <Link
+              href="/plants/new"
+              className="ghibli-btn-surface mt-5 inline-flex min-h-[50px] items-center justify-center gap-2 rounded-2xl px-6 text-sm font-extrabold"
+            >
+              <Plus className="h-4 w-4" />
+              Προσθήκη πρώτου φυτού
+            </Link>
           </div>
         </div>
       ) : (
@@ -202,34 +208,30 @@ export default function TodayPage() {
             </div>
 
             {duePlants.length === 0 ? (
-              <div>
-                <LuffyBuddy screen="today_done" pose="perch-right" />
-                <div className="ghibli-hero relative overflow-hidden p-6 text-center">
-                  <GhibliHeaderBackdrop theme={theme} />
-                  <div className="relative z-10">
-                    <div className="mx-auto flex h-20 w-24 items-center justify-center rounded-3xl border-2 border-white/50 bg-white/20 p-1.5 backdrop-blur-sm">
-                      <CartoonAllDoneScene className="h-16 w-20" />
-                    </div>
-                    <p className="font-display mt-2.5 text-lg font-extrabold text-white">
-                      Όλα τα φυτά είναι εντάξει για σήμερα!
-                    </p>
-                    <p className="mt-1 text-xs font-medium text-white/95">
-                      Μπορείτε να δείτε παρακάτω πότε έρχονται τα επόμενα ποτίσματα.
-                    </p>
+              <div className="ghibli-hero relative overflow-hidden p-6 text-center">
+                <GhibliHeaderBackdrop theme={theme} />
+                <div className="relative z-10">
+                  <div className="mx-auto flex h-20 w-24 items-center justify-center rounded-3xl border-2 border-white/50 bg-white/20 p-1.5 backdrop-blur-sm">
+                    <CartoonAllDoneScene className="h-16 w-20" />
                   </div>
+                  <p className="font-display mt-2.5 text-lg font-extrabold text-white">
+                    Όλα τα φυτά είναι εντάξει για σήμερα!
+                  </p>
+                  <p className="mt-1 text-xs font-medium text-white/95">
+                    Μπορείτε να δείτε παρακάτω πότε έρχονται τα επόμενα ποτίσματα.
+                  </p>
                 </div>
               </div>
             ) : (
               <div className="space-y-4">
-                {duePlants.map((plant, idx) => {
+                {duePlants.map((plant) => {
                   const isBusy = busyId === plant.id;
                   const overdueDays = Math.abs(plant.days_until_check);
                   return (
-                    <div key={plant.id}>
-                      {idx === 0 && (
-                        <LuffyBuddy screen="today_due" pose="perch-right" />
-                      )}
-                      <article className="ghibli-card animate-card-pop overflow-hidden">
+                    <article
+                      key={plant.id}
+                      className="ghibli-card animate-card-pop overflow-hidden"
+                    >
                       <Link
                         href={`/plants/${plant.id}`}
                         className="flex items-center gap-3.5 p-4 pb-3"
@@ -319,7 +321,6 @@ export default function TodayPage() {
                         </button>
                       </div>
                     </article>
-                    </div>
                   );
                 })}
               </div>

@@ -17,10 +17,10 @@ import {
   Sun,
   X,
 } from "lucide-react";
-import { useAppContext } from "@/components/AppContext";
+import { useAppContext, useLuffyScreen } from "@/components/AppContext";
 import { CartoonPlantIcon, GhibliHeaderBackdrop } from "@/components/GhibliScene";
-import { LuffyBuddy } from "@/components/LuffyBuddy";
 import { buildFallbackAnalysis } from "@/lib/analysis-defaults";
+import { LuffyScreen } from "@/lib/luffy";
 import { compressImageFile } from "@/lib/image-compress";
 import {
   LOCATION_LABELS,
@@ -59,6 +59,8 @@ export function PlantWrappedWizard() {
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState<"next" | "prev">("next");
   const [returnToSummary, setReturnToSummary] = useState(false);
+
+  useLuffyScreen(`wizard_${step}` as LuffyScreen);
 
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -538,25 +540,22 @@ export function PlantWrappedWizard() {
                   </div>
                 </div>
               ) : (
-                <div>
-                  <LuffyBuddy key="wizard_0" screen="wizard_0" variant="on-hero" compact />
-                  <button
-                    type="button"
-                    disabled={analyzing}
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex min-h-[240px] w-full flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-white/75 bg-white/20 px-6 py-8 text-center shadow-[0_6px_0_rgba(0,0,0,0.18)] backdrop-blur-md transition active:translate-y-0.5"
-                  >
-                    <div className="flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-black/20 bg-[#FFFDF6] text-[var(--ink-primary)] shadow-[0_4px_0_rgba(0,0,0,0.2)]">
-                      <Camera className="h-8 w-8" />
-                    </div>
-                    <span className="font-display text-xl font-extrabold">
-                      Λήψη ή επιλογή φωτογραφίας
-                    </span>
-                    <span className="max-w-[260px] text-xs font-medium leading-relaxed text-white/95">
-                      Συμπεριλάβετε και τη γλάστρα στο κάδρο για καλύτερη εκτίμηση
-                    </span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  disabled={analyzing}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex min-h-[240px] w-full flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-white/75 bg-white/20 px-6 py-8 text-center shadow-[0_6px_0_rgba(0,0,0,0.18)] backdrop-blur-md transition active:translate-y-0.5"
+                >
+                  <div className="flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-black/20 bg-[#FFFDF6] text-[var(--ink-primary)] shadow-[0_4px_0_rgba(0,0,0,0.2)]">
+                    <Camera className="h-8 w-8" />
+                  </div>
+                  <span className="font-display text-xl font-extrabold">
+                    Λήψη ή επιλογή φωτογραφίας
+                  </span>
+                  <span className="max-w-[260px] text-xs font-medium leading-relaxed text-white/95">
+                    Συμπεριλάβετε και τη γλάστρα στο κάδρο για καλύτερη εκτίμηση
+                  </span>
+                </button>
               )}
             </div>
 
@@ -588,22 +587,20 @@ export function PlantWrappedWizard() {
               )}
 
               {/* Κύρια πρόταση */}
-              <div className="mt-3">
-                <LuffyBuddy key="wizard_1" screen="wizard_1" variant="on-hero" compact />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setName(primarySpecies.name);
-                    setSpeciesName(primarySpecies.name);
-                    setScientificName(
-                      primarySpecies.scientificName ?? primarySpecies.careProfile.scientificName
-                    );
-                    setSelectedCareProfile(primarySpecies.careProfile);
-                    evaluatedKeyRef.current = null;
-                    advanceAfterSelection(2);
-                  }}
-                  className={`flex items-center gap-3.5 p-4 ${primaryHeroCardClass}`}
-                >
+              <button
+                type="button"
+                onClick={() => {
+                  setName(primarySpecies.name);
+                  setSpeciesName(primarySpecies.name);
+                  setScientificName(
+                    primarySpecies.scientificName ?? primarySpecies.careProfile.scientificName
+                  );
+                  setSelectedCareProfile(primarySpecies.careProfile);
+                  evaluatedKeyRef.current = null;
+                  advanceAfterSelection(2);
+                }}
+                className={`mt-4 flex items-center gap-3.5 p-4 ${primaryHeroCardClass}`}
+              >
                 {renderSpeciesThumb(primarySpecies, "h-20 w-20", "primary")}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
@@ -621,7 +618,6 @@ export function PlantWrappedWizard() {
                   </p>
                 </div>
               </button>
-              </div>
 
               {/* 2–3 εναλλακτικές προτάσεις */}
               <div className="mt-3.5 space-y-2.5">
@@ -731,16 +727,14 @@ export function PlantWrappedWizard() {
               )}
 
               {/* Κύρια πρόταση */}
-              <div className="mt-3">
-                <LuffyBuddy key="wizard_2" screen="wizard_2" variant="on-hero" compact />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPotSize(primaryPotSize);
-                    advanceAfterSelection(3);
-                  }}
-                  className={primaryHeroCardClass}
-                >
+              <button
+                type="button"
+                onClick={() => {
+                  setPotSize(primaryPotSize);
+                  advanceAfterSelection(3);
+                }}
+                className={`mt-4 ${primaryHeroCardClass}`}
+              >
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1 rounded-full border border-[#8C311A] bg-[#DF643B] px-3 py-1 text-[11px] font-extrabold text-white">
                     <Sparkles className="h-3 w-3" />
@@ -755,7 +749,6 @@ export function PlantWrappedWizard() {
                   Διάμετρος: {potSizeOptionMap[primaryPotSize].diameter}
                 </p>
               </button>
-              </div>
 
               {/* 3 αμέσως επόμενες επιλογές */}
               <div className="mt-3.5 space-y-2.5">
@@ -816,16 +809,14 @@ export function PlantWrappedWizard() {
                 </p>
               )}
 
-              <div className="mt-4">
-                <LuffyBuddy key="wizard_3" screen="wizard_3" variant="on-hero" compact />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPotMaterial(primaryMaterial);
-                    advanceAfterSelection(4);
-                  }}
-                  className={primaryHeroCardClass}
-                >
+              <button
+                type="button"
+                onClick={() => {
+                  setPotMaterial(primaryMaterial);
+                  advanceAfterSelection(4);
+                }}
+                className={`mt-5 ${primaryHeroCardClass}`}
+              >
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1 rounded-full border border-[#4E317A] bg-[#7A54B5] px-3 py-1 text-[11px] font-extrabold text-white">
                     <Sparkles className="h-3 w-3" />
@@ -840,7 +831,6 @@ export function PlantWrappedWizard() {
                   {materialOptionMap[primaryMaterial].hint}
                 </p>
               </button>
-              </div>
 
               <div className="mt-4 space-y-2.5">
                 {secondaryMaterials.map((matKey) => {
@@ -891,9 +881,9 @@ export function PlantWrappedWizard() {
                   ? "Το περίσσιο νερό φεύγει ελεύθερα στο πιατάκι"
                   : "Θα δίνουμε πιο συντηρητική δόση για προστασία των ριζών";
 
-                const buttonEl = (
+                return (
                   <button
-                    key={isPrimary ? undefined : String(val)}
+                    key={String(val)}
                     type="button"
                     onClick={() => {
                       setHasDrainage(val);
@@ -901,7 +891,7 @@ export function PlantWrappedWizard() {
                     }}
                     className={
                       isPrimary
-                        ? primaryHeroCardClass
+                        ? `mt-5 ${primaryHeroCardClass}`
                         : `mt-3.5 min-h-[76px] py-4 ${secondaryGlassCardClass}`
                     }
                   >
@@ -938,15 +928,6 @@ export function PlantWrappedWizard() {
                     />
                   </button>
                 );
-
-                return isPrimary ? (
-                  <div key={String(val)} className="mt-4">
-                    <LuffyBuddy key="wizard_4" screen="wizard_4" variant="on-hero" compact />
-                    {buttonEl}
-                  </div>
-                ) : (
-                  buttonEl
-                );
               })}
             </div>
             <div />
@@ -971,9 +952,9 @@ export function PlantWrappedWizard() {
               {[primaryLocationOpt, secondaryLocationOpt].map((opt, idx) => {
                 const isPrimary = idx === 0;
                 const Icon = opt.value === "indoor" ? Home : Sun;
-                const buttonEl = (
+                return (
                   <button
-                    key={isPrimary ? undefined : opt.value}
+                    key={opt.value}
                     type="button"
                     onClick={() => {
                       setLocation(opt.value);
@@ -981,7 +962,7 @@ export function PlantWrappedWizard() {
                     }}
                     className={
                       isPrimary
-                        ? primaryHeroCardClass
+                        ? `mt-5 ${primaryHeroCardClass}`
                         : `mt-3.5 min-h-[76px] py-4 ${secondaryGlassCardClass}`
                     }
                   >
@@ -1028,15 +1009,6 @@ export function PlantWrappedWizard() {
                       }
                     />
                   </button>
-                );
-
-                return isPrimary ? (
-                  <div key={opt.value} className="mt-4">
-                    <LuffyBuddy key="wizard_5" screen="wizard_5" variant="on-hero" compact />
-                    {buttonEl}
-                  </div>
-                ) : (
-                  buttonEl
                 );
               })}
             </div>
@@ -1104,9 +1076,7 @@ export function PlantWrappedWizard() {
               </div>
 
               {/* Ζωντανό πρόγραμμα ποτίσματος */}
-              <div>
-                <LuffyBuddy key="wizard_6" screen="wizard_6" variant="on-hero" compact />
-                <div className="space-y-2.5 rounded-3xl border-2 border-black/25 bg-[#FFFDF6] p-4 text-[#1F3322] shadow-[0_6px_0_rgba(0,0,0,0.22)]">
+              <div className="space-y-2.5 rounded-3xl border-2 border-black/25 bg-[#FFFDF6] p-4 text-[#1F3322] shadow-[0_6px_0_rgba(0,0,0,0.22)]">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-display inline-flex items-center gap-1.5 text-sm font-extrabold text-[var(--ink-primary)]">
                     <Sparkles className="h-4 w-4 text-[var(--btn-primary-bg)]" />
@@ -1161,7 +1131,6 @@ export function PlantWrappedWizard() {
                     {livePlan.careTip}
                   </p>
                 )}
-              </div>
               </div>
 
               {/* Γρήγορη διόρθωση επιλογών με 1 πάτημα */}

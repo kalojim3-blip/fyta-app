@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import {
   LUFFY_MUTED_KEY,
   LUFFY_VISIBLE_KEY,
+  LuffyScreen,
 } from "@/lib/luffy";
 import {
   DEFAULT_PROFILE_THEME,
@@ -38,6 +39,8 @@ interface AppContextValue {
   luffyVisible: boolean;
   setLuffyVisible: (visible: boolean) => void;
   toggleLuffyVisible: () => void;
+  luffyScreenOverride: LuffyScreen | null;
+  setLuffyScreenOverride: (screen: LuffyScreen | null) => void;
   refreshAuth: () => Promise<void>;
   refreshDueCount: () => Promise<void>;
   lockApp: () => Promise<void>;
@@ -60,6 +63,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<ProfileAvatarColor>(DEFAULT_PROFILE_THEME);
   const [luffyMuted, setLuffyMutedState] = useState(false);
   const [luffyVisible, setLuffyVisibleState] = useState(true);
+  const [luffyScreenOverride, setLuffyScreenOverride] =
+    useState<LuffyScreen | null>(null);
 
   const setTheme = useCallback((next: ProfileAvatarColor) => {
     setThemeState(resolveProfileTheme(next));
@@ -222,6 +227,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         luffyVisible,
         setLuffyVisible,
         toggleLuffyVisible,
+        luffyScreenOverride,
+        setLuffyScreenOverride,
         refreshAuth,
         refreshDueCount,
         lockApp,
@@ -238,4 +245,14 @@ export function useAppContext() {
     throw new Error("useAppContext must be used inside AppProvider");
   }
   return ctx;
+}
+
+export function useLuffyScreen(screen: LuffyScreen | null) {
+  const { setLuffyScreenOverride } = useAppContext();
+  useEffect(() => {
+    setLuffyScreenOverride(screen);
+    return () => {
+      setLuffyScreenOverride(null);
+    };
+  }, [screen, setLuffyScreenOverride]);
 }

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { AppProvider } from "@/components/AppContext";
 import { AuthGate } from "@/components/AuthGate";
+import { LuffyStage } from "@/components/LuffyStage";
 import { PwaRegister } from "@/components/PwaRegister";
 import "./globals.css";
 
@@ -64,6 +65,7 @@ export default function RootLayout({
         <div className="mx-auto min-h-dvh max-w-[460px] bg-[var(--bg-page)] shadow-2xl shadow-stone-900/15 sm:border-x-2 sm:border-[var(--ink-border)]/20">
           <AppProvider>
             <AuthGate>{children}</AuthGate>
+            <LuffyStage />
           </AppProvider>
         </div>
       </body>

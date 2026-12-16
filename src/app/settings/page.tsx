@@ -23,13 +23,12 @@ import {
 } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
 import { GhibliHeaderBackdrop, ThemePreviewSwatch } from "@/components/GhibliScene";
-import { LuffyBuddy } from "@/components/LuffyBuddy";
+import { LuffyPuppet } from "@/components/LuffyPuppet";
 import { formatGreekDate } from "@/lib/dates";
 import {
   getLuffyReactionMeta,
   LUFFY_REACTION_ORDER,
-  LUFFY_SPRITES,
-  LuffyReactionType,
+  LuffyActionType,
 } from "@/lib/luffy";
 import { playLuffySound } from "@/lib/luffy-sound";
 import {
@@ -572,9 +571,7 @@ export default function SettingsPage() {
 
       {/* 1. Το Προφίλ μου & Θέμα εμφάνισης */}
       {profilesSchemaReady && activeProfile && (
-        <div>
-          <LuffyBuddy screen="settings" pose="perch-right" />
-          <section className="ghibli-card space-y-3.5 p-4">
+        <section className="ghibli-card space-y-3.5 p-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <User className="h-5 w-5 text-[var(--btn-primary-bg)]" />
@@ -701,7 +698,6 @@ export default function SettingsPage() {
             </button>
           </form>
         </section>
-        </div>
       )}
 
       {/* 1β. Σκυλάκι-Βοηθός Luffy */}
@@ -709,19 +705,14 @@ export default function SettingsPage() {
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[var(--ink-border)]/35 bg-[var(--surface-tinted)]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={LUFFY_SPRITES.idle1}
-                alt="Luffy"
-                className="animate-luffy-alive h-13 w-13 object-contain"
-              />
+              <LuffyPuppet autoIdle className="h-14 w-14" />
             </div>
             <div>
               <h2 className="font-display text-base font-extrabold text-[var(--ink-primary)]">
                 Σκυλάκι-Βοηθός Luffy
               </h2>
               <p className="text-xs font-medium text-[var(--ink-secondary)]">
-                Κινείται ζωντανά, γλείφεται, ξύνεται, κλάνει, κάνει κακά &amp; παίζει
+                Περπατάει, μυρίζει, κάθεται, γλείφεται, ξύνεται, κλάνει &amp; κάνει κακά
               </p>
             </div>
           </div>
@@ -749,7 +740,7 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    const nextType: LuffyReactionType =
+                    const nextType: LuffyActionType =
                       LUFFY_REACTION_ORDER[
                         soundTestIndex % LUFFY_REACTION_ORDER.length
                       ];
@@ -791,7 +782,7 @@ export default function SettingsPage() {
                   Εμφάνιση Luffy στις οθόνες
                 </p>
                 <p className="text-[11px] font-medium text-[var(--ink-secondary)]">
-                  Ξεπροβάλλει στις κάρτες με χρήσιμες συμβουλές
+                  Περπατάει, μυρίζει και κάνει παρέα σε όλες τις οθόνες
                 </p>
               </div>
             </div>
@@ -809,11 +800,7 @@ export default function SettingsPage() {
       </section>
 
       {/* 2. Καθημερινές ειδοποιήσεις */}
-      <div>
-        {(!profilesSchemaReady || !activeProfile) && (
-          <LuffyBuddy screen="settings" pose="perch-right" />
-        )}
-        <section className="ghibli-card space-y-3 p-4">
+      <section className="ghibli-card space-y-3 p-4">
         <div className="flex items-center gap-2">
           <Bell className="h-5 w-5 text-[var(--btn-primary-bg)]" />
           <h2 className="font-display text-base font-extrabold text-[var(--ink-primary)]">
@@ -923,7 +910,6 @@ export default function SettingsPage() {
           </p>
         )}
       </section>
-      </div>
 
       {/* 3. Προφίλ Χρηστών (έως 5) */}
       {profilesSchemaReady && activeProfile && (
