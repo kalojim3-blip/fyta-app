@@ -25,6 +25,12 @@ import { useAppContext } from "@/components/AppContext";
 import { GhibliHeaderBackdrop, ThemePreviewSwatch } from "@/components/GhibliScene";
 import { LuffyBuddy } from "@/components/LuffyBuddy";
 import { formatGreekDate } from "@/lib/dates";
+import {
+  getLuffyReactionMeta,
+  LUFFY_REACTION_ORDER,
+  LUFFY_SPRITES,
+  LuffyReactionType,
+} from "@/lib/luffy";
 import { playLuffySound } from "@/lib/luffy-sound";
 import {
   DEFAULT_PROFILE_THEME,
@@ -115,6 +121,10 @@ export default function SettingsPage() {
   const [resetPinValue, setResetPinValue] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [manageBusyId, setManageBusyId] = useState<string | null>(null);
+
+  // Προεπισκόπηση ήχου Luffy στις Ρυθμίσεις
+  const [soundTestIndex, setSoundTestIndex] = useState(0);
+  const [soundTestLabel, setSoundTestLabel] = useState<string | null>(null);
 
   // Ειδοποιήσεις
   const [notifStatus, setNotifStatus] = useState<NotificationStatusResponse | null>(null);
@@ -698,12 +708,12 @@ export default function SettingsPage() {
       <section className="ghibli-card space-y-3 p-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[var(--ink-border)]/35 bg-[var(--surface-tinted)]">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[var(--ink-border)]/35 bg-[var(--surface-tinted)]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/luffy/luffy.png"
+                src={LUFFY_SPRITES.idle1}
                 alt="Luffy"
-                className="h-11 w-11 object-contain"
+                className="animate-luffy-alive h-13 w-13 object-contain"
               />
             </div>
             <div>
@@ -711,47 +721,62 @@ export default function SettingsPage() {
                 Σκυλάκι-Βοηθός Luffy
               </h2>
               <p className="text-xs font-medium text-[var(--ink-secondary)]">
-                Συμβουλές, κινήσεις και ήχοι όταν τον ακουμπάτε
+                Κινείται ζωντανά, γλείφεται, ξύνεται, κλάνει, κάνει κακά &amp; παίζει
               </p>
             </div>
           </div>
         </div>
 
         <div className="space-y-2.5">
-          <div className="ghibli-soft-box flex items-center justify-between gap-2 p-3">
-            <div className="flex items-center gap-2.5">
-              {luffyMuted ? (
-                <VolumeX className="h-4 w-4 shrink-0 text-[var(--accent-warm-text)]" />
-              ) : (
-                <Volume2 className="h-4 w-4 shrink-0 text-[var(--btn-primary-bg)]" />
-              )}
-              <div>
-                <p className="text-xs font-extrabold text-[var(--ink-primary)]">
-                  Ήχος Luffy
-                </p>
-                <p className="text-[11px] font-medium text-[var(--ink-secondary)]">
-                  Ακούγεται μόνο όταν τον ακουμπάτε
-                </p>
+          <div className="ghibli-soft-box space-y-2 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                {luffyMuted ? (
+                  <VolumeX className="h-4 w-4 shrink-0 text-[var(--accent-warm-text)]" />
+                ) : (
+                  <Volume2 className="h-4 w-4 shrink-0 text-[var(--btn-primary-bg)]" />
+                )}
+                <div>
+                  <p className="text-xs font-extrabold text-[var(--ink-primary)]">
+                    Ήχος Luffy
+                  </p>
+                  <p className="text-[11px] font-medium text-[var(--ink-secondary)]">
+                    Ακούγεται μόνο όταν τον ακουμπάτε
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextType: LuffyReactionType =
+                      LUFFY_REACTION_ORDER[
+                        soundTestIndex % LUFFY_REACTION_ORDER.length
+                      ];
+                    setSoundTestIndex((i) => i + 1);
+                    setSoundTestLabel(getLuffyReactionMeta(nextType).label);
+                    void playLuffySound(nextType, false);
+                  }}
+                  className="ghibli-btn-surface min-h-[34px] rounded-xl px-2.5 text-[11px] font-bold"
+                >
+                  Δοκιμή ήχου
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleLuffyMuted}
+                  className={`min-h-[34px] rounded-xl px-3 text-[11px] font-extrabold ${
+                    luffyMuted ? "ghibli-btn-secondary" : "ghibli-btn-primary"
+                  }`}
+                >
+                  {luffyMuted ? "Σίγαση" : "Ενεργός"}
+                </button>
               </div>
             </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => void playLuffySound("bark", false)}
-                className="ghibli-btn-surface min-h-[34px] rounded-xl px-2.5 text-[11px] font-bold"
-              >
-                Δοκιμή ήχου
-              </button>
-              <button
-                type="button"
-                onClick={toggleLuffyMuted}
-                className={`min-h-[34px] rounded-xl px-3 text-[11px] font-extrabold ${
-                  luffyMuted ? "ghibli-btn-secondary" : "ghibli-btn-primary"
-                }`}
-              >
-                {luffyMuted ? "Σίγαση" : "Ενεργός"}
-              </button>
-            </div>
+            {soundTestLabel && (
+              <p className="text-[11px] font-bold text-[var(--btn-primary-bg)]">
+                Ήχος δοκιμής: {soundTestLabel}
+              </p>
+            )}
           </div>
 
           <div className="ghibli-soft-box flex items-center justify-between gap-2 p-3">

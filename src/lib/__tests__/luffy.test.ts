@@ -4,7 +4,10 @@ import {
   getLuffyHint,
   getLuffyReactionBubble,
   getLuffyReactionMeta,
+  getNextAutonomousAction,
   getNextLuffyReaction,
+  LUFFY_ALL_SPRITE_URLS,
+  LUFFY_AUTONOMOUS_ACTIONS,
   LUFFY_REACTION_ORDER,
   LUFFY_SCREEN_HINTS,
   LuffyScreen,
@@ -38,7 +41,6 @@ describe("Luffy assistant logic & sounds", () => {
       for (let i = 0; i < hints.length; i += 1) {
         const hint = getLuffyHint(screen, i);
         expect(hint.trim().length).toBeGreaterThan(10);
-        // Must contain Greek characters
         expect(hint).toMatch(/[\u0370-\u03FF]/);
       }
 
@@ -49,26 +51,49 @@ describe("Luffy assistant logic & sounds", () => {
     }
   });
 
-  it("cycles cleanly through all 4 reactions without consecutive duplicates", () => {
-    const first = getNextLuffyReaction(null);
-    const second = getNextLuffyReaction(first);
-    const third = getNextLuffyReaction(second);
-    const fourth = getNextLuffyReaction(third);
-    const fifth = getNextLuffyReaction(fourth);
+  it("cycles cleanly through all 6 reactions without consecutive duplicates", () => {
+    const seq = [];
+    let current = getNextLuffyReaction(null);
+    seq.push(current);
+    for (let i = 1; i < LUFFY_REACTION_ORDER.length; i += 1) {
+      const next = getNextLuffyReaction(current);
+      expect(next).not.toBe(current);
+      seq.push(next);
+      current = next;
+    }
 
-    expect([first, second, third, fourth]).toEqual([...LUFFY_REACTION_ORDER]);
-    expect(fifth).toBe(first);
-    expect(second).not.toBe(first);
-    expect(third).not.toBe(second);
-    expect(fourth).not.toBe(third);
+    expect(seq).toEqual([...LUFFY_REACTION_ORDER]);
+    expect(getNextLuffyReaction(current)).toBe(seq[0]);
   });
 
-  it("provides Greek bubbles, badges, particles, and animations for every reaction", () => {
+  it("cycles cleanly across autonomous living dog actions", () => {
+    const seq = [];
+    let current = getNextAutonomousAction(null);
+    seq.push(current);
+    for (let i = 1; i < LUFFY_AUTONOMOUS_ACTIONS.length; i += 1) {
+      const next = getNextAutonomousAction(current);
+      expect(next).not.toBe(current);
+      seq.push(next);
+      current = next;
+    }
+
+    expect(seq).toEqual([...LUFFY_AUTONOMOUS_ACTIONS]);
+    expect(getNextAutonomousAction(current)).toBe(seq[0]);
+  });
+
+  it("ensures every reaction runs >= 2 seconds with valid webp sprites & Greek text", () => {
+    expect(LUFFY_ALL_SPRITE_URLS).toHaveLength(6);
+    for (const url of LUFFY_ALL_SPRITE_URLS) {
+      expect(url).toMatch(/^\/luffy\/.+\.webp$/);
+    }
+
     for (const reaction of LUFFY_REACTION_ORDER) {
       const meta = getLuffyReactionMeta(reaction);
+      expect(meta.label).toMatch(/[\u0370-\u03FF]/);
       expect(meta.badge.trim().length).toBeGreaterThan(0);
+      expect(meta.sprite).toMatch(/^\/luffy\/.+\.webp$/);
       expect(meta.animationClass).toMatch(/^luffy-react-/);
-      expect(meta.durationMs).toBeGreaterThanOrEqual(800);
+      expect(meta.durationMs).toBeGreaterThanOrEqual(2000);
       expect(meta.particles.length).toBeGreaterThanOrEqual(2);
 
       const bubble = getLuffyReactionBubble(reaction, 0);
@@ -76,11 +101,10 @@ describe("Luffy assistant logic & sounds", () => {
     }
   });
 
-  it("playLuffySound safely returns false in Node or when muted", () => {
-    expect(playLuffySound("bark", true)).toBe(false);
-    expect(playLuffySound("bark", false)).toBe(false);
-    expect(playLuffySound("rub", false)).toBe(false);
-    expect(playLuffySound("happy", false)).toBe(false);
-    expect(playLuffySound("bite", false)).toBe(false);
+  it("playLuffySound safely returns false in Node or when muted for all 6 reactions", () => {
+    for (const reaction of LUFFY_REACTION_ORDER) {
+      expect(playLuffySound(reaction, true)).toBe(false);
+      expect(playLuffySound(reaction, false)).toBe(false);
+    }
   });
 });

@@ -18,16 +18,50 @@ export type LuffyScreen =
 
 export type LuffyPose = "perch-right" | "perch-left" | "peek-right" | "peek-left";
 
-export type LuffyReactionType = "bark" | "rub" | "happy" | "bite";
+export type LuffyReactionType =
+  | "lick"
+  | "scratch"
+  | "fart"
+  | "poop"
+  | "bark"
+  | "play";
 
 export const LUFFY_MUTED_KEY = "fyta_luffy_muted";
 export const LUFFY_VISIBLE_KEY = "fyta_luffy_visible";
 
+export const LUFFY_SPRITES = {
+  idle1: "/luffy/idle-1.webp",
+  idle2: "/luffy/idle-2.webp",
+  lick: "/luffy/lick.webp",
+  scratch: "/luffy/scratch.webp",
+  fart: "/luffy/fart.webp",
+  poop: "/luffy/poop.webp",
+} as const;
+
+export const LUFFY_ALL_SPRITE_URLS: readonly string[] = [
+  LUFFY_SPRITES.idle1,
+  LUFFY_SPRITES.idle2,
+  LUFFY_SPRITES.lick,
+  LUFFY_SPRITES.scratch,
+  LUFFY_SPRITES.fart,
+  LUFFY_SPRITES.poop,
+];
+
 export const LUFFY_REACTION_ORDER: readonly LuffyReactionType[] = [
+  "lick",
+  "scratch",
+  "fart",
+  "poop",
   "bark",
-  "rub",
-  "happy",
-  "bite",
+  "play",
+];
+
+export const LUFFY_AUTONOMOUS_ACTIONS: readonly LuffyReactionType[] = [
+  "lick",
+  "scratch",
+  "fart",
+  "poop",
+  "play",
 ];
 
 export const LUFFY_SCREEN_HINTS: Record<LuffyScreen, readonly string[]> = {
@@ -122,6 +156,8 @@ export const LUFFY_DEFAULT_POSES: Record<LuffyScreen, LuffyPose> = {
 
 export interface LuffyReactionMeta {
   label: string;
+  sprite: string;
+  endSprite?: string;
   bubbles: readonly string[];
   badge: string;
   particles: readonly string[];
@@ -130,49 +166,81 @@ export interface LuffyReactionMeta {
 }
 
 export const LUFFY_REACTIONS: Record<LuffyReactionType, LuffyReactionMeta> = {
+  lick: {
+    label: "Γλείψιμο πατούσας",
+    sprite: LUFFY_SPRITES.lick,
+    bubbles: [
+      "Σλουρπ! Καθαρίζω το πατουσάκι μου για να είμαι όμορφος!",
+      "Μμμμ, σλουρπ! Μυρίζει φρέσκο χώμα και λιχουδιά!",
+    ],
+    badge: "Σλουρπ!",
+    particles: ["👅", "💦"],
+    animationClass: "luffy-react-lick",
+    durationMs: 2600,
+  },
+  scratch: {
+    label: "Ξύσιμο πίσω από το αυτί",
+    sprite: LUFFY_SPRITES.scratch,
+    bubbles: [
+      "Ξυς-ξυς-ξυς! Αχ, αυτό το σημείο πίσω από το αυτί είναι τέλειο!",
+      "Ξυς-ξυς! Με έφαγε λίγο το αυτάκι μου!",
+    ],
+    badge: "Ξυς-ξυς!",
+    particles: ["🐾", "Ξυς!"],
+    animationClass: "luffy-react-scratch",
+    durationMs: 2800,
+  },
+  fart: {
+    label: "Πονηρό κλάνισμα",
+    sprite: LUFFY_SPRITES.fart,
+    endSprite: LUFFY_SPRITES.idle2,
+    bubbles: [
+      "Ούπς! Πρρρτ... Δεν ήμουν εγώ, η γλάστρα έφταιγε!",
+      "Χεχε... ξέφυγε ένα μικρό πονηρό συννεφάκι!",
+    ],
+    badge: "Πρρρτ!",
+    particles: ["💨", "Χεχε!"],
+    animationClass: "luffy-react-fart",
+    durationMs: 2700,
+  },
+  poop: {
+    label: "Κάνει κακά στο χείλος",
+    sprite: LUFFY_SPRITES.poop,
+    endSprite: LUFFY_SPRITES.idle1,
+    bubbles: [
+      "Χμμμ... ένα δευτερόλεπτο... ΠΛΟΠ! Φυσικό λίπασμα για τα φυτά!",
+      "Ααααχ, ξαλάφρωσα! Τώρα είμαι έτοιμος για βόλτα!",
+    ],
+    badge: "Κακά! 💩",
+    particles: ["💩", "✨"],
+    animationClass: "luffy-react-poop",
+    durationMs: 3200,
+  },
   bark: {
     label: "Χαρούμενο γάβγισμα",
+    sprite: LUFFY_SPRITES.idle1,
+    endSprite: LUFFY_SPRITES.idle2,
     bubbles: [
-      "Γουφ! Γουφ! Είμαι έτοιμος για τα φυτά!",
-      "Γουφ! Έλα να ελέγξουμε το χώμα!",
+      "Γουφ! Γουφ! Γουφ! Είμαι όλος ενθουσιασμός για τον κήπο!",
+      "Γουφ-γουφ! Έλα να δούμε ποιο φυτό διψάει!",
     ],
     badge: "Γουφ!",
     particles: ["🐾", "Γουφ!"],
     animationClass: "luffy-react-bark",
-    durationMs: 1200,
+    durationMs: 2400,
   },
-  rub: {
-    label: "Τρίψιμο πάνω στην κάρτα",
+  play: {
+    label: "Παιχνιδιάρικο χάδι & δάγκωμα",
+    sprite: LUFFY_SPRITES.idle2,
+    endSprite: LUFFY_SPRITES.lick,
     bubbles: [
-      "Μου αρέσουν τα χάδια... χουχουλιάζω στην κάρτα!",
-      "Χιχι! Τρίβομαι πάνω στο κουτί για παρέα!",
+      "Νιαμ-νιαμ! Τρίβομαι και δαγκώνω παιχνιδιάρικα την κάρτα!",
+      "Γιούπι! Θέλω παιχνίδι, χάδια και βόλτα στα φυτά!",
     ],
-    badge: "Χάδι!",
-    particles: ["💛", "💕"],
-    animationClass: "luffy-react-rub",
-    durationMs: 1350,
-  },
-  happy: {
-    label: "Χαμόγελο και ενθουσιασμός",
-    bubbles: [
-      "Γιούπι! Ο κήπος μας γίνεται φανταστικός!",
-      "Χοροπηδάω από χαρά για τα φυτά μας!",
-    ],
-    badge: "Γιούπι!",
-    particles: ["✨", "🌟"],
-    animationClass: "luffy-react-happy",
-    durationMs: 1300,
-  },
-  bite: {
-    label: "Χαριτωμένο δάγκωμα",
-    bubbles: [
-      "Νιαμ! Δαγκώνω λίγο την άκρη της κάρτας!",
-      "Γκρρ-νιαμ! Παιχνιδιάρικο δάγκωμα!",
-    ],
-    badge: "Νιαμ!",
-    particles: ["Νιαμ!", "🐾"],
-    animationClass: "luffy-react-bite",
-    durationMs: 1250,
+    badge: "Παιχνίδι!",
+    particles: ["💛", "✨"],
+    animationClass: "luffy-react-play",
+    durationMs: 2600,
   },
 };
 
@@ -196,6 +264,15 @@ export function getNextLuffyReaction(
   const idx = LUFFY_REACTION_ORDER.indexOf(last);
   if (idx === -1) return LUFFY_REACTION_ORDER[0];
   return LUFFY_REACTION_ORDER[(idx + 1) % LUFFY_REACTION_ORDER.length];
+}
+
+export function getNextAutonomousAction(
+  last?: LuffyReactionType | null
+): LuffyReactionType {
+  if (!last) return LUFFY_AUTONOMOUS_ACTIONS[0];
+  const idx = LUFFY_AUTONOMOUS_ACTIONS.indexOf(last);
+  if (idx === -1) return LUFFY_AUTONOMOUS_ACTIONS[0];
+  return LUFFY_AUTONOMOUS_ACTIONS[(idx + 1) % LUFFY_AUTONOMOUS_ACTIONS.length];
 }
 
 export function getLuffyReactionMeta(type: LuffyReactionType): LuffyReactionMeta {
