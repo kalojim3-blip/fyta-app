@@ -3,6 +3,7 @@
 import React, { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Loader2 } from "lucide-react";
+import { LuffyBuddy } from "@/components/LuffyBuddy";
 import { PlantForm } from "@/components/PlantForm";
 import { PlantWithMeta } from "@/lib/types";
 
@@ -68,7 +69,10 @@ export default function EditPlantPage({
           {error || "Το φυτό δεν βρέθηκε."}
         </div>
       ) : (
-        <PlantForm mode="edit" initialPlant={plant} />
+        <div>
+          <LuffyBuddy screen="plant_edit" pose="peek-right" compact />
+          <PlantForm mode="edit" initialPlant={plant} />
+        </div>
       )}
     </div>
   );

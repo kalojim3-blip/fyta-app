@@ -6,6 +6,8 @@ import {
   BellOff,
   Check,
   CheckCircle2,
+  Eye,
+  EyeOff,
   KeyRound,
   Lock,
   Mail,
@@ -16,10 +18,14 @@ import {
   Trash2,
   User,
   Users,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
 import { GhibliHeaderBackdrop, ThemePreviewSwatch } from "@/components/GhibliScene";
+import { LuffyBuddy } from "@/components/LuffyBuddy";
 import { formatGreekDate } from "@/lib/dates";
+import { playLuffySound } from "@/lib/luffy-sound";
 import {
   DEFAULT_PROFILE_THEME,
   MAX_PROFILES,
@@ -69,7 +75,17 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
 }
 
 export default function SettingsPage() {
-  const { auth, theme, setTheme, refreshAuth, lockApp } = useAppContext();
+  const {
+    auth,
+    theme,
+    setTheme,
+    luffyMuted,
+    toggleLuffyMuted,
+    luffyVisible,
+    toggleLuffyVisible,
+    refreshAuth,
+    lockApp,
+  } = useAppContext();
 
   // Προφίλ
   const [profilesSchemaReady, setProfilesSchemaReady] = useState(true);
@@ -546,7 +562,9 @@ export default function SettingsPage() {
 
       {/* 1. Το Προφίλ μου & Θέμα εμφάνισης */}
       {profilesSchemaReady && activeProfile && (
-        <section className="ghibli-card space-y-3.5 p-4">
+        <div>
+          <LuffyBuddy screen="settings" pose="perch-right" />
+          <section className="ghibli-card space-y-3.5 p-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <User className="h-5 w-5 text-[var(--btn-primary-bg)]" />
@@ -673,10 +691,104 @@ export default function SettingsPage() {
             </button>
           </form>
         </section>
+        </div>
       )}
 
-      {/* 2. Καθημερινές ειδοποιήσεις */}
+      {/* 1β. Σκυλάκι-Βοηθός Luffy */}
       <section className="ghibli-card space-y-3 p-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[var(--ink-border)]/35 bg-[var(--surface-tinted)]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/luffy/luffy.png"
+                alt="Luffy"
+                className="h-11 w-11 object-contain"
+              />
+            </div>
+            <div>
+              <h2 className="font-display text-base font-extrabold text-[var(--ink-primary)]">
+                Σκυλάκι-Βοηθός Luffy
+              </h2>
+              <p className="text-xs font-medium text-[var(--ink-secondary)]">
+                Συμβουλές, κινήσεις και ήχοι όταν τον ακουμπάτε
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-2.5">
+          <div className="ghibli-soft-box flex items-center justify-between gap-2 p-3">
+            <div className="flex items-center gap-2.5">
+              {luffyMuted ? (
+                <VolumeX className="h-4 w-4 shrink-0 text-[var(--accent-warm-text)]" />
+              ) : (
+                <Volume2 className="h-4 w-4 shrink-0 text-[var(--btn-primary-bg)]" />
+              )}
+              <div>
+                <p className="text-xs font-extrabold text-[var(--ink-primary)]">
+                  Ήχος Luffy
+                </p>
+                <p className="text-[11px] font-medium text-[var(--ink-secondary)]">
+                  Ακούγεται μόνο όταν τον ακουμπάτε
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void playLuffySound("bark", false)}
+                className="ghibli-btn-surface min-h-[34px] rounded-xl px-2.5 text-[11px] font-bold"
+              >
+                Δοκιμή ήχου
+              </button>
+              <button
+                type="button"
+                onClick={toggleLuffyMuted}
+                className={`min-h-[34px] rounded-xl px-3 text-[11px] font-extrabold ${
+                  luffyMuted ? "ghibli-btn-secondary" : "ghibli-btn-primary"
+                }`}
+              >
+                {luffyMuted ? "Σίγαση" : "Ενεργός"}
+              </button>
+            </div>
+          </div>
+
+          <div className="ghibli-soft-box flex items-center justify-between gap-2 p-3">
+            <div className="flex items-center gap-2.5">
+              {luffyVisible ? (
+                <Eye className="h-4 w-4 shrink-0 text-[var(--btn-primary-bg)]" />
+              ) : (
+                <EyeOff className="h-4 w-4 shrink-0 text-[var(--ink-secondary)]" />
+              )}
+              <div>
+                <p className="text-xs font-extrabold text-[var(--ink-primary)]">
+                  Εμφάνιση Luffy στις οθόνες
+                </p>
+                <p className="text-[11px] font-medium text-[var(--ink-secondary)]">
+                  Ξεπροβάλλει στις κάρτες με χρήσιμες συμβουλές
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={toggleLuffyVisible}
+              className={`min-h-[34px] shrink-0 rounded-xl px-3 text-[11px] font-extrabold ${
+                luffyVisible ? "ghibli-btn-primary" : "ghibli-btn-secondary"
+              }`}
+            >
+              {luffyVisible ? "Ενεργή" : "Κρυφός"}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* 2. Καθημερινές ειδοποιήσεις */}
+      <div>
+        {(!profilesSchemaReady || !activeProfile) && (
+          <LuffyBuddy screen="settings" pose="perch-right" />
+        )}
+        <section className="ghibli-card space-y-3 p-4">
         <div className="flex items-center gap-2">
           <Bell className="h-5 w-5 text-[var(--btn-primary-bg)]" />
           <h2 className="font-display text-base font-extrabold text-[var(--ink-primary)]">
@@ -786,6 +898,7 @@ export default function SettingsPage() {
           </p>
         )}
       </section>
+      </div>
 
       {/* 3. Προφίλ Χρηστών (έως 5) */}
       {profilesSchemaReady && activeProfile && (

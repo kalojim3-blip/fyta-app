@@ -2,6 +2,10 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import {
+  LUFFY_MUTED_KEY,
+  LUFFY_VISIBLE_KEY,
+} from "@/lib/luffy";
+import {
   DEFAULT_PROFILE_THEME,
   MAX_PROFILES,
   PROFILE_AVATAR_OPTIONS,
@@ -28,6 +32,12 @@ interface AppContextValue {
   setDueCount: React.Dispatch<React.SetStateAction<number>>;
   theme: ProfileAvatarColor;
   setTheme: (next: ProfileAvatarColor) => void;
+  luffyMuted: boolean;
+  setLuffyMuted: (muted: boolean) => void;
+  toggleLuffyMuted: () => void;
+  luffyVisible: boolean;
+  setLuffyVisible: (visible: boolean) => void;
+  toggleLuffyVisible: () => void;
   refreshAuth: () => Promise<void>;
   refreshDueCount: () => Promise<void>;
   lockApp: () => Promise<void>;
@@ -48,9 +58,53 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   });
   const [dueCount, setDueCount] = useState(0);
   const [theme, setThemeState] = useState<ProfileAvatarColor>(DEFAULT_PROFILE_THEME);
+  const [luffyMuted, setLuffyMutedState] = useState(false);
+  const [luffyVisible, setLuffyVisibleState] = useState(true);
 
   const setTheme = useCallback((next: ProfileAvatarColor) => {
     setThemeState(resolveProfileTheme(next));
+  }, []);
+
+  const setLuffyMuted = useCallback((muted: boolean) => {
+    setLuffyMutedState(muted);
+    try {
+      localStorage.setItem(LUFFY_MUTED_KEY, muted ? "1" : "0");
+    } catch {
+      // Αγνοούμε σιωπηλά
+    }
+  }, []);
+
+  const toggleLuffyMuted = useCallback(() => {
+    setLuffyMutedState((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(LUFFY_MUTED_KEY, next ? "1" : "0");
+      } catch {
+        // Αγνοούμε σιωπηλά
+      }
+      return next;
+    });
+  }, []);
+
+  const setLuffyVisible = useCallback((visible: boolean) => {
+    setLuffyVisibleState(visible);
+    try {
+      localStorage.setItem(LUFFY_VISIBLE_KEY, visible ? "1" : "0");
+    } catch {
+      // Αγνοούμε σιωπηλά
+    }
+  }, []);
+
+  const toggleLuffyVisible = useCallback(() => {
+    setLuffyVisibleState((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(LUFFY_VISIBLE_KEY, next ? "1" : "0");
+      } catch {
+        // Αγνοούμε σιωπηλά
+      }
+      return next;
+    });
   }, []);
 
   useEffect(() => {
@@ -58,6 +112,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const saved = localStorage.getItem("fyta_theme");
       if (saved) {
         setThemeState(resolveProfileTheme(saved));
+      }
+      const savedMuted = localStorage.getItem(LUFFY_MUTED_KEY);
+      if (savedMuted === "1") {
+        setLuffyMutedState(true);
+      }
+      const savedVisible = localStorage.getItem(LUFFY_VISIBLE_KEY);
+      if (savedVisible === "0") {
+        setLuffyVisibleState(false);
       }
     } catch {
       // Αγνοούμε σιωπηλά αν δεν υπάρχει πρόσβαση στο localStorage
@@ -154,6 +216,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setDueCount,
         theme,
         setTheme,
+        luffyMuted,
+        setLuffyMuted,
+        toggleLuffyMuted,
+        luffyVisible,
+        setLuffyVisible,
+        toggleLuffyVisible,
         refreshAuth,
         refreshDueCount,
         lockApp,

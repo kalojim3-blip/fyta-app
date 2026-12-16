@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
 import { CartoonPlantIcon, GhibliHeaderBackdrop } from "@/components/GhibliScene";
+import { LuffyBuddy } from "@/components/LuffyBuddy";
 import { formatGreekDate, formatGreekDateTime } from "@/lib/dates";
 import {
   LOCATION_LABELS,
@@ -334,7 +335,9 @@ export default function PlantDetailPage({
       </section>
 
       {/* Έξυπνο πρόγραμμα ποτίσματος */}
-      <section className="ghibli-hero relative overflow-hidden p-4 space-y-3">
+      <div>
+        <LuffyBuddy screen="plant_detail" pose="perch-right" />
+        <section className="ghibli-hero relative overflow-hidden p-4 space-y-3">
         <GhibliHeaderBackdrop theme={theme} />
         <div className="relative z-10 space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -391,6 +394,7 @@ export default function PlantDetailPage({
           </button>
         </div>
       </section>
+      </div>
 
       {/* Ενέργειες ποτίσματος */}
       <section className="ghibli-card space-y-2.5 p-4">

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { ArrowLeft, ChevronRight, Delete, Lock, User } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
 import { CartoonPlantIcon, GhibliHeaderBackdrop } from "@/components/GhibliScene";
+import { LuffyBuddy } from "@/components/LuffyBuddy";
 import {
   PROFILE_AVATAR_OPTIONS,
   ProfileAvatarColor,
@@ -160,6 +161,8 @@ export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
     return (
       <div className="flex min-h-dvh flex-col justify-between px-5 py-8">
         <div>
+        <div>
+          <LuffyBuddy screen="login_profiles" pose="perch-right" compact />
           <div className="ghibli-hero relative overflow-hidden p-5 text-center">
             <GhibliHeaderBackdrop theme={theme} />
             <div className="relative z-10 flex flex-col items-center">
@@ -174,6 +177,7 @@ export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
               </p>
             </div>
           </div>
+        </div>
 
           <div className="mt-6 space-y-3">
             {profiles.map((profile) => {
@@ -336,7 +340,14 @@ export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-[300px] pb-3">
+      <div>
+        <LuffyBuddy
+          screen="login_pin"
+          pose="peek-right"
+          compact
+          className="mx-auto w-full max-w-[300px]"
+        />
+        <div className="mx-auto w-full max-w-[300px] pb-3">
         <div className="grid grid-cols-3 gap-3.5">
           {DIGITS.map((digit) => (
             <button
@@ -371,6 +382,7 @@ export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
             <Delete className="h-6 w-6" />
           </button>
         </div>
+      </div>
       </div>
     </div>
   );
