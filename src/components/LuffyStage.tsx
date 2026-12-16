@@ -440,11 +440,22 @@ export function LuffyStage() {
     };
     window.addEventListener("scroll", handleScroll, { passive: true });
 
+    const MIN_FRAME_MS = 32;
     let raf = 0;
     let lastTs = performance.now();
 
     const frame = (now: number) => {
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      if (typeof document !== "undefined" && document.hidden) {
+        lastTs = now;
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      if (now - lastTs < MIN_FRAME_MS) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+
+      const dt = Math.min(0.08, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
       sim.globalTime += dt;
       sim.stateElapsed += dt;

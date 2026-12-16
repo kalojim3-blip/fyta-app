@@ -418,6 +418,7 @@ export const LuffyDisneyCanvas = forwardRef<
     ensurePreloaded();
     if (!autoIdle) return;
 
+    const MIN_FRAME_MS = 32;
     let raf = 0;
     let lastTs = performance.now();
     let globalTime = 0;
@@ -425,7 +426,17 @@ export const LuffyDisneyCanvas = forwardRef<
     let current = createNeutralJoints();
 
     const tick = (now: number) => {
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      if (typeof document !== "undefined" && document.hidden) {
+        lastTs = now;
+        raf = requestAnimationFrame(tick);
+        return;
+      }
+      if (now - lastTs < MIN_FRAME_MS) {
+        raf = requestAnimationFrame(tick);
+        return;
+      }
+
+      const dt = Math.min(0.08, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
       globalTime += dt;
 
