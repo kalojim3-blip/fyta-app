@@ -53,6 +53,19 @@ try {
 } catch (e) {}
 `;
 
+const INSTALL_PROMPT_INIT_SCRIPT = `
+window.__fytaDeferredInstallPrompt = null;
+window.addEventListener("beforeinstallprompt", function (e) {
+  e.preventDefault();
+  window.__fytaDeferredInstallPrompt = e;
+  window.dispatchEvent(new Event("fyta:install-prompt-ready"));
+});
+window.addEventListener("appinstalled", function () {
+  window.__fytaDeferredInstallPrompt = null;
+  window.dispatchEvent(new Event("fyta:app-installed"));
+});
+`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -67,6 +80,7 @@ export default function RootLayout({
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: INSTALL_PROMPT_INIT_SCRIPT }} />
       </head>
       <body className="min-h-dvh antialiased">
         <PwaRegister />

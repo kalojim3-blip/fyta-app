@@ -5,6 +5,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -13,6 +14,14 @@ import {
   LUFFY_VISIBLE_KEY,
   LuffyScreen,
 } from "@/lib/luffy";
+import {
+  BeforeInstallPromptEvent,
+  BrowserInstallEnvironment,
+  buildAndroidChromeIntentUrl,
+  detectBrowserInstallEnvironment,
+  InAppBrowserName,
+  isAppInstalledStandalone,
+} from "@/lib/pwa-install";
 import { THEME_MUSIC_MUTED_KEY } from "@/lib/theme-music";
 import {
   DEFAULT_PROFILE_THEME,
@@ -115,6 +124,17 @@ function clearAppCache(): void {
   }
 }
 
+export interface PwaInstallContextValue {
+  isInstalled: boolean;
+  canPromptInstall: boolean;
+  isIos: boolean;
+  isAndroid: boolean;
+  isAndroidInApp: boolean;
+  inAppName: InAppBrowserName;
+  promptInstall: () => Promise<"accepted" | "dismissed" | "unavailable">;
+  getChromeIntentUrl: (targetUrl?: string) => string | null;
+}
+
 interface AppContextValue {
   auth: AuthStatus;
   dueCount: number;
@@ -142,6 +162,7 @@ interface AppContextValue {
   toggleLuffyVisible: () => void;
   luffyScreenOverride: LuffyScreen | null;
   setLuffyScreenOverride: (screen: LuffyScreen | null) => void;
+  pwaInstall: PwaInstallContextValue;
   refreshAuth: (options?: { withPlants?: boolean }) => Promise<void>;
   refreshDueCount: () => Promise<void>;
   lockApp: () => Promise<void>;
@@ -176,6 +197,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [luffyVisible, setLuffyVisibleState] = useState(true);
   const [luffyScreenOverride, setLuffyScreenOverride] =
     useState<LuffyScreen | null>(null);
+
+  const deferredPromptRef = useRef<BeforeInstallPromptEvent | null>(null);
+  const [isInstalled, setIsInstalled] = useState(false);
+  const [canPromptInstall, setCanPromptInstall] = useState(false);
+  const [browserEnv, setBrowserEnv] = useState<BrowserInstallEnvironment>({
+    isAndroid: false,
+    isIos: false,
+    isInApp: false,
+    isAndroidInApp: false,
+    inAppName: null,
+  });
 
   const authRef = useRef(auth);
   authRef.current = auth;
@@ -536,6 +568,130 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     void refreshAuth({ withPlants: true });
   }, [refreshAuth]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const installed = isAppInstalledStandalone();
+    setIsInstalled(installed);
+    setBrowserEnv(
+      detectBrowserInstallEnvironment(
+        navigator.userAgent || "",
+        navigator.maxTouchPoints
+      )
+    );
+
+    if (window.__fytaDeferredInstallPrompt && !installed) {
+      deferredPromptRef.current = window.__fytaDeferredInstallPrompt;
+      setCanPromptInstall(true);
+    }
+
+    const handleBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      const installEvent = event as BeforeInstallPromptEvent;
+      deferredPromptRef.current = installEvent;
+      window.__fytaDeferredInstallPrompt = installEvent;
+      setCanPromptInstall(true);
+    };
+
+    const handleEarlyPromptReady = () => {
+      if (window.__fytaDeferredInstallPrompt) {
+        deferredPromptRef.current = window.__fytaDeferredInstallPrompt;
+        setCanPromptInstall(true);
+      }
+    };
+
+    const handleAppInstalled = () => {
+      deferredPromptRef.current = null;
+      window.__fytaDeferredInstallPrompt = null;
+      setCanPromptInstall(false);
+      setIsInstalled(true);
+    };
+
+    const mediaQuery =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(display-mode: standalone)")
+        : null;
+    const handleDisplayModeChange = (event: MediaQueryListEvent) => {
+      if (event.matches) {
+        handleAppInstalled();
+      }
+    };
+
+    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+    window.addEventListener("fyta:install-prompt-ready", handleEarlyPromptReady);
+    window.addEventListener("appinstalled", handleAppInstalled);
+    window.addEventListener("fyta:app-installed", handleAppInstalled);
+    mediaQuery?.addEventListener?.("change", handleDisplayModeChange);
+
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+      window.removeEventListener("fyta:install-prompt-ready", handleEarlyPromptReady);
+      window.removeEventListener("appinstalled", handleAppInstalled);
+      window.removeEventListener("fyta:app-installed", handleAppInstalled);
+      mediaQuery?.removeEventListener?.("change", handleDisplayModeChange);
+    };
+  }, []);
+
+  const promptInstall = useCallback(async (): Promise<
+    "accepted" | "dismissed" | "unavailable"
+  > => {
+    const evt =
+      deferredPromptRef.current ??
+      (typeof window !== "undefined" ? window.__fytaDeferredInstallPrompt : null);
+    if (!evt) return "unavailable";
+
+    try {
+      await evt.prompt();
+      const choice = await evt.userChoice;
+      deferredPromptRef.current = null;
+      if (typeof window !== "undefined") {
+        window.__fytaDeferredInstallPrompt = null;
+      }
+      setCanPromptInstall(false);
+      if (choice?.outcome === "accepted") {
+        setIsInstalled(true);
+        return "accepted";
+      }
+      return "dismissed";
+    } catch {
+      deferredPromptRef.current = null;
+      if (typeof window !== "undefined") {
+        window.__fytaDeferredInstallPrompt = null;
+      }
+      setCanPromptInstall(false);
+      return "unavailable";
+    }
+  }, []);
+
+  const getChromeIntentUrl = useCallback((targetUrl?: string): string | null => {
+    const raw =
+      targetUrl || (typeof window !== "undefined" ? window.location.href : "");
+    return buildAndroidChromeIntentUrl(raw);
+  }, []);
+
+  const pwaInstall = useMemo<PwaInstallContextValue>(
+    () => ({
+      isInstalled,
+      canPromptInstall,
+      isIos: browserEnv.isIos,
+      isAndroid: browserEnv.isAndroid,
+      isAndroidInApp: browserEnv.isAndroidInApp,
+      inAppName: browserEnv.inAppName,
+      promptInstall,
+      getChromeIntentUrl,
+    }),
+    [
+      isInstalled,
+      canPromptInstall,
+      browserEnv.isIos,
+      browserEnv.isAndroid,
+      browserEnv.isAndroidInApp,
+      browserEnv.inAppName,
+      promptInstall,
+      getChromeIntentUrl,
+    ]
+  );
+
   return (
     <AppContext.Provider
       value={{
@@ -565,6 +721,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         toggleLuffyVisible,
         luffyScreenOverride,
         setLuffyScreenOverride,
+        pwaInstall,
         refreshAuth,
         refreshDueCount,
         lockApp,

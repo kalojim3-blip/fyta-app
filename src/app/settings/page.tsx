@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
 import { GhibliHeaderBackdrop, ThemePreviewSwatch } from "@/components/GhibliScene";
+import { InstallAppCard } from "@/components/InstallAppCard";
 import { InviteFriendCard } from "@/components/InviteFriendCard";
 import { LuffyDisneyCanvas } from "@/components/LuffyDisneyCanvas";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
@@ -1684,27 +1685,8 @@ export default function SettingsPage() {
         </button>
       </section>
 
-      {/* 6. Οδηγίες εγκατάστασης στο Android */}
-      <section className="ghibli-hero relative overflow-hidden p-5">
-        <GhibliHeaderBackdrop theme={theme} />
-        <div className="relative z-10">
-          <div className="flex items-center gap-2 text-white">
-            <Smartphone className="h-5 w-5" />
-            <h2 className="font-display text-base font-extrabold">
-              Εγκατάσταση στο κινητό Android
-            </h2>
-          </div>
-          <ol className="mt-2.5 list-decimal space-y-1.5 pl-4 text-xs font-medium leading-relaxed text-white/95">
-            <li>Ανοίξτε την εφαρμογή από τον Chrome στο κινητό σας.</li>
-            <li>Πατήστε τις 3 τελείες (μενού) επάνω δεξιά.</li>
-            <li>
-              Επιλέξτε <strong>«Προσθήκη στην αρχική οθόνη»</strong> ή{" "}
-              <strong>«Εγκατάσταση εφαρμογής»</strong>.
-            </li>
-            <li>Θα ανοίγει σαν κανονική εφαρμογή σε πλήρη οθόνη!</li>
-          </ol>
-        </div>
-      </section>
+      {/* 6. Προσθήκη στην αρχική οθόνη */}
+      <InstallAppCard />
     </div>
   );
 }

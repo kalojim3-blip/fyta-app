@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   Bell,
@@ -10,11 +10,15 @@ import {
   ChevronRight,
   Clock,
   Delete,
+  Download,
+  ExternalLink,
   Loader2,
   Lock,
   Mail,
   MapPin,
   Palette,
+  PlusSquare,
+  Share,
   Smartphone,
   Sparkles,
   User,
@@ -23,6 +27,10 @@ import {
 import { useAppContext, useLuffyScreen } from "@/components/AppContext";
 import { GhibliHeaderBackdrop, ThemePreviewSwatch } from "@/components/GhibliScene";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
+import {
+  resolveInstallCardMode,
+  shouldShowPostRegisterInstallPrompt,
+} from "@/lib/pwa-install";
 import { playThemeSelectCue } from "@/lib/theme-music";
 import {
   DEFAULT_PROFILE_AVATAR,
@@ -78,7 +86,7 @@ export function NewUserWizard({
   onCancel,
   onSuccess,
 }: NewUserWizardProps) {
-  const { auth, theme, setTheme, musicMuted } = useAppContext();
+  const { auth, theme, setTheme, musicMuted, pwaInstall } = useAppContext();
   const initialThemeRef = useRef<ProfileAvatarColor>(theme);
 
   useLuffyScreen("register_wizard");
@@ -118,6 +126,16 @@ export function NewUserWizard({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
+  // Βήμα μετά την εγγραφή: προσθήκη στην αρχική οθόνη (Φάση 19)
+  const [postRegisterInstallStep, setPostRegisterInstallStep] = useState(false);
+  const [installBusy, setInstallBusy] = useState(false);
+  const [installDone, setInstallDone] = useState(false);
+  const [installFeedback, setInstallFeedback] = useState<string | null>(null);
+  const [enteringApp, setEnteringApp] = useState(false);
+  const [homeIntentUrl, setHomeIntentUrl] = useState<string | null>(null);
+  const enterCalledRef = useRef(false);
+  const autoEnterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
     if (
       typeof window !== "undefined" &&
@@ -128,6 +146,35 @@ export function NewUserWizard({
       setPushSupported(true);
     }
   }, []);
+
+  useEffect(() => {
+    if (!postRegisterInstallStep || typeof window === "undefined") return;
+    setHomeIntentUrl(pwaInstall.getChromeIntentUrl(`${window.location.origin}/`));
+  }, [postRegisterInstallStep, pwaInstall]);
+
+  useEffect(() => {
+    return () => {
+      if (autoEnterTimerRef.current) {
+        clearTimeout(autoEnterTimerRef.current);
+      }
+    };
+  }, []);
+
+  const finishAndEnter = useCallback(async () => {
+    if (enterCalledRef.current) return;
+    enterCalledRef.current = true;
+    if (autoEnterTimerRef.current) {
+      clearTimeout(autoEnterTimerRef.current);
+      autoEnterTimerRef.current = null;
+    }
+    setEnteringApp(true);
+    try {
+      await onSuccess();
+    } catch {
+      enterCalledRef.current = false;
+      setEnteringApp(false);
+    }
+  }, [onSuccess]);
 
   const goToStep = (target: number, dir: "next" | "prev") => {
     setDirection(dir);
@@ -338,13 +385,224 @@ export function NewUserWizard({
       }
 
       setTheme(selectedTheme);
-      await onSuccess();
+
+      const showInstallCard = shouldShowPostRegisterInstallPrompt({
+        isInstalled: pwaInstall.isInstalled,
+        hasNativePrompt: pwaInstall.canPromptInstall,
+        isIos: pwaInstall.isIos,
+        isAndroidInApp: pwaInstall.isAndroidInApp,
+      });
+
+      if (showInstallCard) {
+        setPostRegisterInstallStep(true);
+        return;
+      }
+
+      await finishAndEnter();
     } catch {
       setSubmitError("Πρόβλημα σύνδεσης. Δοκιμάστε ξανά.");
     } finally {
       setSubmitting(false);
     }
   };
+
+  const handlePostRegisterInstall = async () => {
+    if (installBusy || installDone) return;
+    setInstallBusy(true);
+    setInstallFeedback(null);
+    try {
+      const outcome = await pwaInstall.promptInstall();
+      if (outcome === "accepted") {
+        setInstallDone(true);
+        setInstallFeedback("Τέλεια! Το FytaApp προστέθηκε στην αρχική οθόνη.");
+        autoEnterTimerRef.current = setTimeout(() => {
+          void finishAndEnter();
+        }, 900);
+      } else {
+        setInstallFeedback(
+          "Μπορείς να το προσθέσεις όποτε θέλεις από τις Ρυθμίσεις."
+        );
+      }
+    } finally {
+      setInstallBusy(false);
+    }
+  };
+
+  if (postRegisterInstallStep) {
+    const installMode = resolveInstallCardMode({
+      isInstalled: pwaInstall.isInstalled,
+      hasNativePrompt: pwaInstall.canPromptInstall,
+      isIos: pwaInstall.isIos,
+      isAndroidInApp: pwaInstall.isAndroidInApp,
+    });
+
+    return (
+      <div className="flex min-h-dvh flex-col justify-center px-5 py-8">
+        <div className="animate-wrapped-next space-y-4">
+          <div className="ghibli-hero relative overflow-hidden p-5 text-center">
+            <GhibliHeaderBackdrop theme={theme} />
+            <div className="relative z-10 flex flex-col items-center">
+              <div className="mb-3 rounded-full border-2 border-white/70 bg-white/25 p-1.5">
+                <ProfileAvatar
+                  icon={avatarIcon}
+                  themeColor={selectedTheme}
+                  size="lg"
+                />
+              </div>
+              <span className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-white/60 bg-white/25 px-3 py-1 text-[11px] font-extrabold text-white">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Το προφίλ σου είναι έτοιμο!
+              </span>
+              <h1 className="font-display text-2xl font-extrabold leading-snug text-white">
+                Θέλετε να προστεθεί το FytaApp στην αρχική οθόνη του κινητού σας;
+              </h1>
+              <p className="mt-1.5 text-xs font-medium leading-relaxed text-white/95">
+                Για να ανοίγει αμέσως σαν κανονική εφαρμογή με 1 πάτημα.
+              </p>
+            </div>
+          </div>
+
+          <div className="ghibli-card space-y-3 p-5">
+            {installMode === "native_prompt" && !installDone && (
+              <>
+                <button
+                  type="button"
+                  disabled={installBusy || enteringApp}
+                  onClick={() => void handlePostRegisterInstall()}
+                  className="ghibli-btn-primary flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-base font-extrabold disabled:opacity-60"
+                >
+                  {installBusy ? (
+                    <>
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                      <span>Προετοιμασία...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download className="h-5 w-5" />
+                      <span>Ναι, προσθήκη τώρα</span>
+                    </>
+                  )}
+                </button>
+
+                {installFeedback && (
+                  <p className="text-center text-xs font-bold text-[var(--ink-secondary)]">
+                    {installFeedback}
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  disabled={installBusy || enteringApp}
+                  onClick={() => void finishAndEnter()}
+                  className="ghibli-btn-surface flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-extrabold disabled:opacity-60"
+                >
+                  <span>Όχι τώρα, είσοδος στα φυτά μου</span>
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </>
+            )}
+
+            {(installDone || installMode === "installed") && (
+              <>
+                <div className="ghibli-soft-box flex items-center justify-center gap-2 p-3.5 text-center text-xs font-extrabold text-[var(--btn-primary-bg)]">
+                  <CheckCircle2 className="h-5 w-5 shrink-0" />
+                  <span>
+                    {installFeedback || "Τέλεια! Το FytaApp προστέθηκε στην αρχική οθόνη."}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={enteringApp}
+                  onClick={() => void finishAndEnter()}
+                  className="ghibli-btn-primary flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-extrabold disabled:opacity-60"
+                >
+                  <span>Είσοδος στα φυτά μου</span>
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </>
+            )}
+
+            {installMode === "ios_guide" && !installDone && (
+              <>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="ghibli-soft-box flex flex-col items-center gap-1.5 p-3 text-center">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--surface-card)] text-[var(--btn-primary-bg)] shadow-2xs">
+                      <Share className="h-5 w-5" />
+                    </span>
+                    <span className="text-[11px] font-extrabold leading-snug text-[var(--ink-primary)]">
+                      1. Πάτησε το εικονίδιο Κοινοποίησης
+                    </span>
+                  </div>
+                  <div className="ghibli-soft-box flex flex-col items-center gap-1.5 p-3 text-center">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--surface-card)] text-[var(--btn-primary-bg)] shadow-2xs">
+                      <PlusSquare className="h-5 w-5" />
+                    </span>
+                    <span className="text-[11px] font-extrabold leading-snug text-[var(--ink-primary)]">
+                      2. Διάλεξε «Προσθήκη στην οθόνη Αφετηρίας»
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={enteringApp}
+                  onClick={() => void finishAndEnter()}
+                  className="ghibli-btn-primary flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-extrabold disabled:opacity-60"
+                >
+                  <span>Συνέχεια στα φυτά μου</span>
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </>
+            )}
+
+            {installMode === "android_in_app" && !installDone && (
+              <>
+                <a
+                  href={homeIntentUrl || "#"}
+                  className="ghibli-btn-primary flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-extrabold"
+                >
+                  <ExternalLink className="h-4 w-4 shrink-0" />
+                  <span>Άνοιγμα FytaApp στον Chrome</span>
+                </a>
+
+                <button
+                  type="button"
+                  disabled={enteringApp}
+                  onClick={() => void finishAndEnter()}
+                  className="ghibli-btn-surface flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-extrabold disabled:opacity-60"
+                >
+                  <span>Συνέχεια στα φυτά μου</span>
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </>
+            )}
+
+            {installMode === "manual_hint" && !installDone && (
+              <>
+                {installFeedback && (
+                  <p className="text-center text-xs font-bold text-[var(--ink-secondary)]">
+                    {installFeedback}
+                  </p>
+                )}
+                <p className="text-center text-xs font-medium text-[var(--ink-secondary)]">
+                  Μπορείς να το προσθέσεις στην αρχική οθόνη από τις Ρυθμίσεις όποτε θέλεις.
+                </p>
+                <button
+                  type="button"
+                  disabled={enteringApp}
+                  onClick={() => void finishAndEnter()}
+                  className="ghibli-btn-primary flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-extrabold disabled:opacity-60"
+                >
+                  <span>Συνέχεια στα φυτά μου</span>
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const animClass = direction === "next" ? "animate-wrapped-next" : "animate-wrapped-prev";
 
