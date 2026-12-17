@@ -1,4 +1,4 @@
-const CACHE_NAME = "fyta-shell-v3";
+const CACHE_NAME = "fyta-shell-v4";
 const MEDIA_CACHE = "fyta-media-v1";
 const MAX_MEDIA_ENTRIES = 80;
 const STATIC_ASSETS = ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
