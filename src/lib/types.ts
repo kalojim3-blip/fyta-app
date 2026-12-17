@@ -286,6 +286,29 @@ export interface SeasonalDepthRange {
   maxCm: number;
 }
 
+export type DiagnosisSeverity = "healthy" | "mild" | "moderate" | "urgent";
+
+export interface PlantDiagnosis {
+  title: string;
+  severity: DiagnosisSeverity;
+  summary: string;
+  likelyCauses: string[];
+  rescueSteps: string[];
+  whatToAvoid: string[];
+  followUpTip?: string;
+  plantVisible: boolean;
+  userSymptom?: string;
+  diagnosedAt: string;
+  model?: string;
+}
+
+export interface PlantDiagnosisResult {
+  source: "gemini" | "fallback";
+  model?: string;
+  diagnosis: PlantDiagnosis;
+  notice?: string | null;
+}
+
 export interface PlantCareProfile {
   speciesProfile: SpeciesProfile;
   recognizedSpecies?: string;
@@ -309,6 +332,7 @@ export interface PlantCareProfile {
   evaluatedForDrainage?: boolean;
   evaluationModel?: string;
   evaluatedAt?: string;
+  lastDiagnosis?: PlantDiagnosis | null;
 }
 
 export interface SpeciesCandidate {

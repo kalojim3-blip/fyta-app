@@ -1,7 +1,9 @@
 import { getAthensMonth } from "./dates";
+import { sanitizePlantDiagnosis } from "./diagnosis";
 import {
   NoDrainageSensitivity,
   PlantCareProfile,
+  PlantDiagnosis,
   PlantLocation,
   PotMaterial,
   PotSize,
@@ -427,6 +429,10 @@ export function sanitizeCareProfile(raw: unknown): PlantCareProfile | null {
   const evaluatedForDrainage =
     typeof obj.evaluatedForDrainage === "boolean" ? obj.evaluatedForDrainage : undefined;
 
+  const lastDiagnosis = obj.lastDiagnosis
+    ? sanitizePlantDiagnosis(obj.lastDiagnosis)
+    : undefined;
+
   return {
     speciesProfile,
     recognizedSpecies: cleanOptionalText(obj.recognizedSpecies, 80),
@@ -445,6 +451,7 @@ export function sanitizeCareProfile(raw: unknown): PlantCareProfile | null {
     evaluatedForDrainage,
     evaluationModel: cleanOptionalText(obj.evaluationModel, 80),
     evaluatedAt: cleanOptionalText(obj.evaluatedAt, 40),
+    ...(lastDiagnosis ? { lastDiagnosis } : {}),
   };
 }
 
@@ -454,6 +461,46 @@ const DEFAULT_SPRING_MD_DEPTH: Record<SpeciesProfile, [number, number]> = {
   mediterranean: [3, 5],
   tropical: [3, 4],
 };
+
+/**
+ * Χτίζει ένα ασφαλές βασικό προφίλ φροντίδας όταν δεν υπάρχει αποθηκευμένο care_profile.
+ */
+export function buildDefaultCareProfileForPlant(name: string): PlantCareProfile {
+  const profile = detectSpeciesProfile(name);
+  const [minCm, maxCm] = DEFAULT_SPRING_MD_DEPTH[profile];
+  return {
+    speciesProfile: profile,
+    recognizedSpecies: cleanOptionalText(name, 80),
+    baseFrequencyDays: Math.round(BASE_FREQUENCY_DAYS[profile]),
+    checkDepthMinCm: minCm,
+    checkDepthMaxCm: maxCm,
+    waterFactor: SPECIES_WATER_FACTOR[profile],
+    noDrainageSensitivity: "medium",
+  };
+}
+
+/**
+ * Ενσωματώνει ή καθαρίζει την τελευταία διάγνωση στο care_profile διατηρώντας όλα τα υπόλοιπα πεδία.
+ */
+export function mergeDiagnosisIntoCareProfile(
+  existingProfile: PlantCareProfile | null | undefined,
+  plantName: string,
+  diagnosis: PlantDiagnosis | null
+): PlantCareProfile | null {
+  const sanitizedExisting = sanitizeCareProfile(existingProfile);
+  if (diagnosis === null) {
+    if (!sanitizedExisting) return null;
+    const withoutDiagnosis: PlantCareProfile = { ...sanitizedExisting };
+    delete withoutDiagnosis.lastDiagnosis;
+    return withoutDiagnosis;
+  }
+
+  const base = sanitizedExisting ?? buildDefaultCareProfileForPlant(plantName);
+  return {
+    ...base,
+    lastDiagnosis: diagnosis,
+  };
+}
 
 /**
  * Υπολογίζει δυναμικά το βάθος ελέγχου χώματος (σε εκ.) ανάλογα με τη γλάστρα και την εποχή.

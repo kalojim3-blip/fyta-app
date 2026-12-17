@@ -65,13 +65,17 @@ export async function POST(_req: Request, context: RouteContext) {
       );
     }
 
+    const mergedCareProfile = existing.care_profile?.lastDiagnosis
+      ? { ...result.careProfile, lastDiagnosis: existing.care_profile.lastDiagnosis }
+      : result.careProfile;
+
     const updatedPlan = calculateWateringPlan({
       name: existing.name,
       potSize: existing.pot_size,
       hasDrainage: existing.has_drainage,
       potMaterial: existing.pot_material,
       location: existing.location,
-      careProfile: result.careProfile,
+      careProfile: mergedCareProfile,
       intervalAdjustmentDays: 0,
     });
 
@@ -85,7 +89,7 @@ export async function POST(_req: Request, context: RouteContext) {
     let updateQuery = supabase
       .from("plants")
       .update({
-        care_profile: result.careProfile,
+        care_profile: mergedCareProfile,
         interval_adjustment_days: 0,
         next_check_date: nextCheckDate,
         updated_at: new Date().toISOString(),

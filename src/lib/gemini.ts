@@ -2,12 +2,16 @@ import {
   buildFallbackAnalysis,
   DEFAULT_SPECIES_CANDIDATES,
 } from "./analysis-defaults";
+import { sanitizePlantDiagnosis } from "./diagnosis";
 import {
   CareEvaluationResult,
+  DiagnosisSeverity,
   LOCATION_LABELS,
   NoDrainageSensitivity,
   PlantAnalysisResult,
   PlantCareProfile,
+  PlantDiagnosis,
+  PlantDiagnosisResult,
   PlantLocation,
   POT_MATERIAL_LABELS,
   POT_SIZE_LABELS,
@@ -839,5 +843,346 @@ export async function evaluatePlantCareWithGemini(
   return buildFallbackCareEvaluation(
     input,
     "Η έξυπνη αξιολόγηση δεν απάντησε προσωρινά — εφαρμόστηκαν ασφαλείς προεπιλογές."
+  );
+}
+
+export const DEFAULT_GEMINI_DOCTOR_MODELS: GeminiModelConfig[] = [
+  { model: "gemini-3.8-flash", thinkingBudget: 512, timeoutMs: 22_000 },
+  { model: "gemini-3.6-flash", thinkingBudget: 512, timeoutMs: 18_000 },
+  { model: "gemini-3.5-flash", timeoutMs: 16_000 },
+  { model: "gemini-3.5-flash-lite", timeoutMs: 12_000 },
+  { model: "gemini-2.5-flash", timeoutMs: 14_000 },
+];
+
+export interface PlantDiagnosisInput {
+  name: string;
+  recognizedSpecies?: string;
+  scientificName?: string;
+  potSize: PotSize;
+  potMaterial: PotMaterial;
+  hasDrainage: boolean;
+  location: PlantLocation;
+  room?: string | null;
+  seasonLabel: string;
+  frequencyDays: number;
+  waterDisplay: string;
+  lastWateredLabel?: string | null;
+  recentWateringsSummary?: string | null;
+  notes?: string | null;
+  userSymptom?: string | null;
+}
+
+const DIAGNOSIS_RESPONSE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    plantVisible: { type: "BOOLEAN" },
+    severity: {
+      type: "STRING",
+      enum: ["healthy", "mild", "moderate", "urgent"],
+    },
+    title: { type: "STRING" },
+    summary: { type: "STRING" },
+    likelyCauses: {
+      type: "ARRAY",
+      items: { type: "STRING" },
+    },
+    rescueSteps: {
+      type: "ARRAY",
+      items: { type: "STRING" },
+    },
+    whatToAvoid: {
+      type: "ARRAY",
+      items: { type: "STRING" },
+    },
+    followUpTip: { type: "STRING" },
+  },
+  required: [
+    "plantVisible",
+    "severity",
+    "title",
+    "summary",
+    "likelyCauses",
+    "rescueSteps",
+    "whatToAvoid",
+  ],
+};
+
+function buildPlantDiagnosisPrompt(input: PlantDiagnosisInput): string {
+  const speciesText =
+    input.recognizedSpecies && input.recognizedSpecies.trim() !== input.name.trim()
+      ? `${input.name} (είδος: ${input.recognizedSpecies.trim()}${
+          input.scientificName ? `, ${input.scientificName}` : ""
+        })`
+      : input.scientificName
+        ? `${input.name} (${input.scientificName})`
+        : input.name;
+
+  const roomLine = input.room?.trim() ? `\n- Δωμάτιο / Σημείο: ${input.room.trim()}` : "";
+  const lastWateredLine = input.lastWateredLabel
+    ? `\n- Τελευταίο πότισμα: ${input.lastWateredLabel}`
+    : "\n- Τελευταίο πότισμα: Δεν έχει καταγραφεί ακόμη";
+  const recentLine = input.recentWateringsSummary
+    ? `\n- Πρόσφατα ποτίσματα: ${input.recentWateringsSummary}`
+    : "";
+  const notesLine = input.notes?.trim()
+    ? `\n- Σημειώσεις χρήστη: ${input.notes.trim()}`
+    : "";
+  const symptomLine = input.userSymptom?.trim()
+    ? `\n- Τι παρατήρησε ο χρήστης: ${input.userSymptom.trim()}`
+    : "";
+
+  return `Είσαι ζεστός, πρακτικός «Γιατρός Φυτών» στην Ελλάδα και βοηθάς έναν απλό χρήστη να καταλάβει τι έπαθε το φυτό του από μια φωτογραφία.
+Απάντησε ΑΠΟΚΛΕΙΣΤΙΚΑ σε απλά, καθημερινά Ελληνικά (εκτός από το enum severity) σε έγκυρο JSON.
+ΜΗΝ χρησιμοποιείς δύσκολους βοτανικούς ή χημικούς όρους και ΜΗΝ προτείνεις σκληρά χημικά φάρμακα — δώσε ήπιες, ασφαλείς οικιακές λύσεις (π.χ. έλεγχος χώματος, αλλαγή φωτός, αερισμός, καθάρισμα φύλλων με νωπό πανί ή λίγο διάλυμα πράσινου σαπουνιού, κλάδεμα ξερών φύλλων).
+
+Στοιχεία φυτού από την καρτέλα του:
+- Φυτό: ${speciesText}
+- Μέγεθος γλάστρας: ${POT_SIZE_LABELS[input.potSize]}
+- Υλικό γλάστρας: ${POT_MATERIAL_LABELS[input.potMaterial]}
+- Τρύπες αποστράγγισης: ${
+    input.hasDrainage ? "Ναι, έχει τρύπες" : "Όχι, κλειστή γλάστρα χωρίς τρύπες"
+  }
+- Θέση: ${LOCATION_LABELS[input.location]}${roomLine}
+- Εποχή στην Ελλάδα: ${input.seasonLabel}
+- Πρόγραμμα ποτίσματος: κάθε ${input.frequencyDays} ημέρες (${input.waterDisplay})${lastWateredLine}${recentLine}${notesLine}${symptomLine}
+
+Οδηγίες διάγνωσης:
+1. Αν στη φωτογραφία ΔΕΝ φαίνεται καθαρά φυτό, φύλλα ή χώμα (ή είναι πολύ θολή / σκοτεινή):
+   - plantVisible: false
+   - severity: "mild"
+   - title: σύντομος φιλικός τίτλος (π.χ. "Δεν φάνηκε καθαρά το φυτό")
+   - summary: απλή εξήγηση ότι χρειάζεται πιο καθαρή κοντινή φωτογραφία.
+   - likelyCauses: []
+   - rescueSteps: 2 απλές οδηγίες για καλύτερη φωτογραφία (π.χ. καλό φως ημέρας, κοντινή λήψη στο φύλλο που έχει θέμα).
+   - whatToAvoid: []
+2. Αν το φυτό φαίνεται υγιές και χωρίς πρόβλημα:
+   - plantVisible: true
+   - severity: "healthy"
+   - title: ζεστός καθησυχαστικός τίτλος
+   - summary: 1–2 απλές προτάσεις που εξηγούν ότι το φυτό φαίνεται σε καλή κατάσταση.
+   - likelyCauses: []
+   - rescueSteps: 2 απλές προληπτικές συμβουλές φροντίδας.
+   - whatToAvoid: 1 απλό λάθος που καλό είναι να αποφεύγεται.
+3. Αν φαίνεται πρόβλημα (π.χ. υπερβολικό νερό, έλλειψη νερού, λίγος ή πολύς ήλιος, ξηρός αέρας, παράσιτα, μούχλα, έλλειψη θρεπτικών, ρεύμα αέρα, μικρή γλάστρα):
+   - plantVisible: true
+   - severity: "mild" | "moderate" | "urgent"
+   - title: σύντομος ξεκάθαρος τίτλος στα Ελληνικά (έως 75 χαρακτήρες, π.χ. "Πιθανό υπερβολικό πότισμα" ή "Έντονος ήλιος & ξηρός αέρας").
+   - summary: 1–2 απλές, κατανοητές προτάσεις που συνδυάζουν τη φωτογραφία με τα στοιχεία της γλάστρας/θέσης/ποτισμάτων.
+   - likelyCauses: 1 έως 3 πιθανές αιτίες σε απλά Ελληνικά.
+   - rescueSteps: 2 έως 5 πρακτικά βήματα διάσωσης με σειρά προτεραιότητας.
+   - whatToAvoid: 1 έως 2 πράγματα που πρέπει να αποφύγει ο χρήστης τώρα.
+   - followUpTip: 1 σύντομη πρόταση για το πότε θα φανεί βελτίωση (έως 150 χαρακτήρες).`;
+}
+
+function buildFallbackPlantDiagnosis(
+  notice: string,
+  meta?: { model?: string; userSymptom?: string; now?: Date }
+): PlantDiagnosisResult {
+  const diagnosedAt = (meta?.now ?? new Date()).toISOString();
+  const diagnosis: PlantDiagnosis = {
+    title: "Ο Γιατρός Φυτών δεν μπόρεσε να ολοκληρώσει τον έλεγχο",
+    severity: "mild",
+    summary: notice,
+    likelyCauses: [],
+    rescueSteps: [
+      "Δοκιμάστε ξανά σε λίγο με μια καθαρή φωτογραφία σε καλό φως ημέρας.",
+      "Μέχρι τότε, ελέγξτε με το δάχτυλο αν το χώμα είναι υγρό ή στεγνό πριν ποτίσετε.",
+    ],
+    whatToAvoid: [
+      "Μην δώσετε επιπλέον νερό αν το χώμα είναι ακόμα υγρό στο βάθος.",
+    ],
+    plantVisible: false,
+    ...(meta?.userSymptom ? { userSymptom: meta.userSymptom } : {}),
+    diagnosedAt,
+    ...(meta?.model ? { model: meta.model } : {}),
+  };
+
+  return {
+    source: "fallback",
+    model: meta?.model,
+    diagnosis,
+    notice,
+  };
+}
+
+/**
+ * Μετατρέπει την απάντηση του Γιατρού Φυτών (Gemini) σε επικυρωμένο PlantDiagnosisResult.
+ */
+export function parseAndNormalizePlantDiagnosis(
+  raw: unknown,
+  meta?: { model?: string; userSymptom?: string; now?: Date }
+): PlantDiagnosisResult {
+  const obj = extractJsonPayload(raw);
+  if (!obj) {
+    return buildFallbackPlantDiagnosis(
+      "Δεν ήταν δυνατή η ανάγνωση της διάγνωσης — δοκιμάστε ξανά με μια πιο καθαρή φωτογραφία.",
+      meta
+    );
+  }
+
+  const diagnosedAt = (meta?.now ?? new Date()).toISOString();
+  const sanitized = sanitizePlantDiagnosis({
+    ...obj,
+    diagnosedAt,
+    ...(meta?.userSymptom ? { userSymptom: meta.userSymptom } : {}),
+    ...(meta?.model ? { model: meta.model } : {}),
+  });
+
+  if (!sanitized) {
+    return buildFallbackPlantDiagnosis(
+      "Η απάντηση του Γιατρού Φυτών δεν ήταν πλήρης — δοκιμάστε ξανά.",
+      meta
+    );
+  }
+
+  const defaultStepsByVisibility: Record<DiagnosisSeverity, string[]> = {
+    healthy: [
+      "Συνεχίστε το κανονικό πρόγραμμα ελέγχου του χώματος.",
+      "Καθαρίζετε πού και πού τα φύλλα από τη σκόνη με ένα μαλακό νωπό πανί.",
+    ],
+    mild: sanitized.plantVisible
+      ? [
+          "Ελέγξτε την υγρασία του χώματος πριν από το επόμενο πότισμα.",
+          "Παρακολουθήστε τα νέα φύλλα για τις επόμενες 5–7 ημέρες.",
+        ]
+      : [
+          "Πλησιάστε λίγο περισσότερο στο σημείο του φυτού που έχει το πρόβλημα.",
+          "Βγάλτε τη φωτογραφία σε καλό φυσικό φως χωρίς έντονες σκιές.",
+        ],
+    moderate: [
+      "Ελέγξτε το χώμα σε βάθος πριν ποτίσετε ξανά.",
+      "Απομακρύνετε προσεκτικά όσα φύλλα έχουν ξεραθεί εντελώς.",
+    ],
+    urgent: [
+      "Ελέγξτε αμέσως το χώμα και το πιατάκι για στάσιμο νερό.",
+      "Μετακινήστε το φυτό σε φωτεινό σημείο χωρίς καυτό ήλιο ή παγωμένο αέρα.",
+    ],
+  };
+
+  const rescueSteps =
+    sanitized.rescueSteps.length > 0
+      ? sanitized.rescueSteps
+      : defaultStepsByVisibility[sanitized.severity];
+
+  return {
+    source: "gemini",
+    model: meta?.model,
+    diagnosis: {
+      ...sanitized,
+      rescueSteps,
+    },
+    notice: null,
+  };
+}
+
+function getOrderedGeminiDoctorModels(): GeminiModelConfig[] {
+  const configured = process.env.GEMINI_DOCTOR_MODEL?.trim();
+  if (!configured) return DEFAULT_GEMINI_DOCTOR_MODELS;
+  return [
+    { model: configured, timeoutMs: 22_000 },
+    ...DEFAULT_GEMINI_DOCTOR_MODELS.filter((cfg) => cfg.model !== configured),
+  ];
+}
+
+/**
+ * Αναλύει φωτογραφία φύλλου/φυτού με το δωρεάν Gemini Vision API για διάγνωση προβλημάτων.
+ * Δεν αποθηκεύει πουθενά τη φωτογραφία.
+ */
+export async function diagnosePlantPhotoWithGemini(
+  imageBuffer: Buffer,
+  mimeType: string,
+  input: PlantDiagnosisInput
+): Promise<PlantDiagnosisResult> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const cleanSymptom = cleanShortGreekText(input.userSymptom, 220);
+
+  if (!apiKey) {
+    return buildFallbackPlantDiagnosis(
+      "Ο Γιατρός Φυτών δεν είναι ρυθμισμένος ακόμη — λείπει το κλειδί Gemini.",
+      { userSymptom: cleanSymptom }
+    );
+  }
+
+  const safeMimeType =
+    mimeType === "image/png" || mimeType === "image/webp"
+      ? mimeType
+      : "image/jpeg";
+  const base64Data = imageBuffer.toString("base64");
+  const prompt = buildPlantDiagnosisPrompt(input);
+  const models = getOrderedGeminiDoctorModels();
+
+  for (const cfg of models) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), cfg.timeoutMs);
+
+    try {
+      const generationConfig: Record<string, unknown> = {
+        temperature: 0.25,
+        maxOutputTokens: 2200,
+        responseMimeType: "application/json",
+        responseSchema: DIAGNOSIS_RESPONSE_SCHEMA,
+      };
+      if (typeof cfg.thinkingBudget === "number") {
+        generationConfig.thinkingConfig = { thinkingBudget: cfg.thinkingBudget };
+      }
+
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          cfg.model
+        )}:generateContent`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey,
+          },
+          signal: controller.signal,
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [
+                  { text: prompt },
+                  {
+                    inline_data: {
+                      mime_type: safeMimeType,
+                      data: base64Data,
+                    },
+                  },
+                ],
+              },
+            ],
+            generationConfig,
+          }),
+        }
+      );
+
+      if (!response.ok) {
+        continue;
+      }
+
+      const payload = await response.json().catch(() => null);
+      const textPart = extractTextFromGeminiPayload(payload);
+
+      if (!textPart) {
+        continue;
+      }
+
+      const parsed = parseAndNormalizePlantDiagnosis(textPart, {
+        model: cfg.model,
+        userSymptom: cleanSymptom,
+      });
+      if (parsed.source === "gemini") {
+        return parsed;
+      }
+    } catch {
+      // Δοκιμή επόμενου δωρεάν μοντέλου Gemini
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+
+  return buildFallbackPlantDiagnosis(
+    "Ο Γιατρός Φυτών δεν απάντησε προσωρινά — δοκιμάστε ξανά σε λίγο.",
+    { userSymptom: cleanSymptom }
   );
 }

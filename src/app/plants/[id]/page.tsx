@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
 import { CartoonPlantIcon, GhibliHeaderBackdrop } from "@/components/GhibliScene";
+import { PlantDoctorSection } from "@/components/PlantDoctorSection";
 import { UndoToast } from "@/components/UndoToast";
 import { formatGreekDate, formatGreekDateTime } from "@/lib/dates";
 import { getDistinctRoomBadge } from "@/lib/rooms";
@@ -517,6 +518,17 @@ export default function PlantDetailPage({
           Χειροκίνητο πότισμα τώρα (εκτός προγράμματος)
         </button>
       </section>
+
+      {/* Γιατρός Φυτών */}
+      <PlantDoctorSection
+        plant={plant}
+        disabled={busy || recalculating}
+        onPlantUpdated={(updated) => {
+          setFetchedPlant(updated);
+          upsertPlant(updated);
+        }}
+        onNotify={(msg) => showToast(msg)}
+      />
 
       {/* Χαρακτηριστικά γλάστρας */}
       <section className="ghibli-card p-4">
