@@ -25,6 +25,7 @@ export function InstallAppCard() {
     hasNativePrompt: pwaInstall.canPromptInstall,
     isIos: pwaInstall.isIos,
     isAndroidInApp: pwaInstall.isAndroidInApp,
+    isIosInApp: pwaInstall.isIosInApp,
   });
 
   useEffect(() => {
@@ -41,7 +42,9 @@ export function InstallAppCard() {
       if (outcome === "accepted") {
         setFeedback("Τέλεια! Το FytaApp προστέθηκε στην αρχική οθόνη.");
       } else if (outcome === "dismissed") {
-        setFeedback("Ακυρώθηκε. Μπορείς να πατήσεις ξανά όποτε θέλεις.");
+        setFeedback(
+          "Ακυρώθηκε. Μπορείς να το προσθέσεις από το μενού του Chrome (3 τελείες επάνω δεξιά)."
+        );
       } else {
         setFeedback(
           "Μπορείς να το προσθέσεις από το μενού του προγράμματος περιήγησης."
@@ -55,7 +58,7 @@ export function InstallAppCard() {
   if (mode === "installed") {
     return (
       <section className="ghibli-card space-y-2 p-4">
-        <div className="flex items-center gap-2 text-[var(--btn-primary-bg)]">
+        <div className="flex items-center gap-2 text-[var(--accent-text)]">
           <CheckCircle2 className="h-5 w-5 shrink-0" />
           <h2 className="font-display text-base font-extrabold text-[var(--ink-primary)]">
             Το FytaApp είναι στην αρχική οθόνη!
@@ -123,6 +126,21 @@ export function InstallAppCard() {
               <span>Άνοιγμα FytaApp στον Chrome</span>
             </a>
           </>
+        )}
+
+        {mode === "ios_in_app" && (
+          <div className="space-y-2 text-xs font-medium leading-relaxed text-white/95">
+            <p>
+              Άνοιξες τη σελίδα μέσα από εφαρμογή ({pwaInstall.inAppName || "messenger"}).
+              Για να την προσθέσεις στην αρχική οθόνη του iPhone:
+            </p>
+            <p>
+              1. Πάτησε το κουμπί <strong>⋯</strong> ή <strong>Κοινοποίηση</strong> κάτω δεξιά.
+            </p>
+            <p>
+              2. Διάλεξε <strong>«Άνοιγμα στο Safari»</strong> και μετά «Προσθήκη στην οθόνη Αφετηρίας».
+            </p>
+          </div>
         )}
 
         {mode === "ios_guide" && (

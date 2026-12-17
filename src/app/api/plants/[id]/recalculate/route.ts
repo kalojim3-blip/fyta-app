@@ -20,30 +20,30 @@ export async function POST(_req: Request, context: RouteContext) {
     );
   }
 
-  const supabase = getSupabaseAdmin();
-  const auth = await resolveAuthenticatedProfile(supabase, {
-    includeAllProfiles: false,
-  });
-
-  if (!auth.authenticated) {
-    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
-  }
-
-  const { id } = await context.params;
-  let fetchQuery = supabase.from("plants").select("*").eq("id", id);
-  if (auth.schemaReady && auth.profile) {
-    fetchQuery = fetchQuery.eq("profile_id", auth.profile.id);
-  }
-
-  const { data: existingData, error: fetchError } = await fetchQuery.maybeSingle();
-
-  if (fetchError || !existingData) {
-    return NextResponse.json({ error: "Το φυτό δεν βρέθηκε." }, { status: 404 });
-  }
-
-  const existing = existingData as PlantRow;
-
   try {
+    const supabase = getSupabaseAdmin();
+    const auth = await resolveAuthenticatedProfile(supabase, {
+      includeAllProfiles: false,
+    });
+
+    if (!auth.authenticated) {
+      return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+    }
+
+    const { id } = await context.params;
+    let fetchQuery = supabase.from("plants").select("*").eq("id", id);
+    if (auth.schemaReady && auth.profile) {
+      fetchQuery = fetchQuery.eq("profile_id", auth.profile.id);
+    }
+
+    const { data: existingData, error: fetchError } = await fetchQuery.maybeSingle();
+
+    if (fetchError || !existingData) {
+      return NextResponse.json({ error: "Το φυτό δεν βρέθηκε." }, { status: 404 });
+    }
+
+    const existing = existingData as PlantRow;
+
     const result = await evaluatePlantCareWithGemini({
       name: existing.care_profile?.recognizedSpecies || existing.name,
       displayName: existing.name,
@@ -67,26 +67,39 @@ export async function POST(_req: Request, context: RouteContext) {
       );
     }
 
-    const mergedCareProfile = existing.care_profile?.lastDiagnosis
-      ? { ...result.careProfile, lastDiagnosis: existing.care_profile.lastDiagnosis }
+    // Επαναφέρουμε τα πιο πρόσφατα δεδομένα πριν την εγγραφή ώστε να μη χαθεί ενδιάμεση διάγνωση/πότισμα
+    let latestQuery = supabase.from("plants").select("*").eq("id", id);
+    if (auth.schemaReady && auth.profile) {
+      latestQuery = latestQuery.eq("profile_id", auth.profile.id);
+    }
+    const { data: latestData } = await latestQuery.maybeSingle();
+    const current = (latestData as PlantRow | null) ?? existing;
+
+    const mergedCareProfile = current.care_profile?.lastDiagnosis
+      ? { ...result.careProfile, lastDiagnosis: current.care_profile.lastDiagnosis }
       : result.careProfile;
 
     const updatedPlan = calculateWateringPlan({
-      name: existing.name,
-      potSize: existing.pot_size,
-      hasDrainage: existing.has_drainage,
-      potMaterial: existing.pot_material,
-      location: existing.location,
+      name: current.name,
+      potSize: current.pot_size,
+      hasDrainage: current.has_drainage,
+      potMaterial: current.pot_material,
+      location: current.location,
       careProfile: mergedCareProfile,
       intervalAdjustmentDays: 0,
     });
 
     const today = getAthensToday();
-    const baseDate = existing.last_watered_at
-      ? getAthensToday(new Date(existing.last_watered_at))
-      : today;
-    const candidate = addDaysToDateString(baseDate, updatedPlan.frequencyDays);
-    const nextCheckDate = candidate < today ? today : candidate;
+    let nextCheckDate: string;
+    if (!current.last_watered_at && current.next_check_date <= today) {
+      nextCheckDate = current.next_check_date;
+    } else {
+      const baseDate = current.last_watered_at
+        ? getAthensToday(new Date(current.last_watered_at))
+        : today;
+      const candidate = addDaysToDateString(baseDate, updatedPlan.frequencyDays);
+      nextCheckDate = candidate < today ? today : candidate;
+    }
 
     let updateQuery = supabase
       .from("plants")

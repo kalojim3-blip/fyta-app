@@ -455,10 +455,16 @@ export async function analyzePlantPhotoWithGemini(
       : "image/jpeg";
   const base64Data = imageBuffer.toString("base64");
   const models = getOrderedGeminiModels();
+  const deadlineAt = Date.now() + 45_000;
 
   for (const model of models) {
+    const remainingMs = deadlineAt - Date.now();
+    if (remainingMs <= 1500) break;
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 20_000);
+    const timeoutId = setTimeout(
+      () => controller.abort(),
+      Math.min(20_000, remainingMs)
+    );
 
     try {
       const response = await fetch(
@@ -894,10 +900,16 @@ export async function evaluatePlantCareWithGemini(
 
   const prompt = buildCareEvaluationPrompt(input);
   const models = getOrderedGeminiCareModels();
+  const deadlineAt = Date.now() + 45_000;
 
   for (const cfg of models) {
+    const remainingMs = deadlineAt - Date.now();
+    if (remainingMs <= 1500) break;
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), cfg.timeoutMs);
+    const timeoutId = setTimeout(
+      () => controller.abort(),
+      Math.min(cfg.timeoutMs, remainingMs)
+    );
 
     try {
       const generationConfig: Record<string, unknown> = {
@@ -1231,10 +1243,16 @@ export async function diagnosePlantPhotoWithGemini(
   const base64Data = imageBuffer.toString("base64");
   const prompt = buildPlantDiagnosisPrompt(input);
   const models = getOrderedGeminiDoctorModels();
+  const deadlineAt = Date.now() + 45_000;
 
   for (const cfg of models) {
+    const remainingMs = deadlineAt - Date.now();
+    if (remainingMs <= 1500) break;
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), cfg.timeoutMs);
+    const timeoutId = setTimeout(
+      () => controller.abort(),
+      Math.min(cfg.timeoutMs, remainingMs)
+    );
 
     try {
       const generationConfig: Record<string, unknown> = {

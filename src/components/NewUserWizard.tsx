@@ -134,6 +134,9 @@ export function NewUserWizard({
   const [enteringApp, setEnteringApp] = useState(false);
   const [homeIntentUrl, setHomeIntentUrl] = useState<string | null>(null);
   const enterCalledRef = useRef(false);
+  const submittingRef = useRef(false);
+  const pinTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [pinTransitioning, setPinTransitioning] = useState(false);
   const autoEnterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -156,6 +159,9 @@ export function NewUserWizard({
     return () => {
       if (autoEnterTimerRef.current) {
         clearTimeout(autoEnterTimerRef.current);
+      }
+      if (pinTimerRef.current) {
+        clearTimeout(pinTimerRef.current);
       }
     };
   }, []);
@@ -186,7 +192,16 @@ export function NewUserWizard({
     onCancel();
   };
 
+  const clearPinTransitionTimer = () => {
+    if (pinTimerRef.current) {
+      clearTimeout(pinTimerRef.current);
+      pinTimerRef.current = null;
+    }
+    setPinTransitioning(false);
+  };
+
   const handleBack = () => {
+    clearPinTransitionTimer();
     if (step === 0) {
       handleClose();
       return;
@@ -233,7 +248,7 @@ export function NewUserWizard({
   };
 
   const handlePinDigit = (digit: string) => {
-    if (pinInput.length >= 4) return;
+    if (pinTransitioning || pinInput.length >= 4) return;
     setPinError(null);
     const next = pinInput + digit;
     setPinInput(next);
@@ -241,10 +256,15 @@ export function NewUserWizard({
     if (next.length < 4) return;
 
     if (pinSubStep === "enter") {
-      setTimeout(() => {
+      setPinTransitioning(true);
+      clearPinTransitionTimer();
+      setPinTransitioning(true);
+      pinTimerRef.current = setTimeout(() => {
+        pinTimerRef.current = null;
         setFirstPin(next);
         setPinInput("");
         setPinSubStep("confirm");
+        setPinTransitioning(false);
       }, 120);
       return;
     }
@@ -256,15 +276,22 @@ export function NewUserWizard({
       return;
     }
 
-    setConfirmedPin(next);
-    setPinInput("");
-    setFirstPin("");
-    setPinSubStep("enter");
-    setTimeout(() => goToStep(3, "next"), 140);
+    setPinTransitioning(true);
+    clearPinTransitionTimer();
+    setPinTransitioning(true);
+    pinTimerRef.current = setTimeout(() => {
+      pinTimerRef.current = null;
+      setConfirmedPin(next);
+      setPinInput("");
+      setFirstPin("");
+      setPinSubStep("enter");
+      setPinTransitioning(false);
+      goToStep(3, "next");
+    }, 140);
   };
 
   const handlePinBackspace = () => {
-    if (pinInput.length === 0) return;
+    if (pinTransitioning || pinInput.length === 0) return;
     setPinInput(pinInput.slice(0, -1));
   };
 
@@ -323,6 +350,12 @@ export function NewUserWizard({
         return;
       }
     }
+    if (notifChoice === "push" && !pushSubJson) {
+      setNotifError(
+        "Πατήστε πρώτα «Ενεργοποίηση» για τις ειδοποιήσεις κινητού ή διαλέξτε Email / «Όχι τώρα»."
+      );
+      return;
+    }
     if (!weatherCity) {
       setNotifError("Διάλεξε την πόλη σου για να συνεχίσεις.");
       return;
@@ -341,6 +374,7 @@ export function NewUserWizard({
   };
 
   const handleCreateProfile = async () => {
+    if (submittingRef.current) return;
     if (!confirmedPin) {
       goToStep(2, "prev");
       return;
@@ -352,6 +386,7 @@ export function NewUserWizard({
       return;
     }
 
+    submittingRef.current = true;
     setSubmitError(null);
     setSubmitting(true);
 
@@ -384,6 +419,12 @@ export function NewUserWizard({
         return;
       }
 
+      try {
+        localStorage.removeItem("fyta_app_cache_v1");
+      } catch {
+        // Αγνοούμε σιωπηλά
+      }
+
       setTheme(selectedTheme);
 
       const showInstallCard = shouldShowPostRegisterInstallPrompt({
@@ -402,6 +443,7 @@ export function NewUserWizard({
     } catch {
       setSubmitError("Πρόβλημα σύνδεσης. Δοκιμάστε ξανά.");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -420,7 +462,7 @@ export function NewUserWizard({
         }, 900);
       } else {
         setInstallFeedback(
-          "Μπορείς να το προσθέσεις όποτε θέλεις από τις Ρυθμίσεις."
+          "Ακυρώθηκε. Μπορείς να το προσθέσεις αργότερα από το μενού του Chrome ή τις Ρυθμίσεις."
         );
       }
     } finally {
@@ -434,6 +476,7 @@ export function NewUserWizard({
       hasNativePrompt: pwaInstall.canPromptInstall,
       isIos: pwaInstall.isIos,
       isAndroidInApp: pwaInstall.isAndroidInApp,
+      isIosInApp: pwaInstall.isIosInApp,
     });
 
     return (
@@ -522,6 +565,32 @@ export function NewUserWizard({
               </>
             )}
 
+            {installMode === "ios_in_app" && !installDone && (
+              <>
+                <div className="ghibli-soft-box space-y-1.5 p-3.5 text-xs font-medium leading-relaxed text-[var(--ink-primary)]">
+                  <p className="font-extrabold">
+                    Βρίσκεσαι μέσα από {pwaInstall.inAppName || "εφαρμογή"} στο iPhone.
+                  </p>
+                  <p>
+                    1. Πάτησε το κουμπί <strong>⋯</strong> ή <strong>Κοινοποίηση</strong> κάτω δεξιά.
+                  </p>
+                  <p>
+                    2. Διάλεξε <strong>«Άνοιγμα στο Safari»</strong> και μετά «Προσθήκη στην οθόνη Αφετηρίας».
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={enteringApp}
+                  onClick={() => void finishAndEnter()}
+                  className="ghibli-btn-primary flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-extrabold disabled:opacity-60"
+                >
+                  <span>Συνέχεια στα φυτά μου</span>
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </>
+            )}
+
             {installMode === "ios_guide" && !installDone && (
               <>
                 <div className="grid grid-cols-2 gap-2.5">
@@ -579,13 +648,9 @@ export function NewUserWizard({
 
             {installMode === "manual_hint" && !installDone && (
               <>
-                {installFeedback && (
-                  <p className="text-center text-xs font-bold text-[var(--ink-secondary)]">
-                    {installFeedback}
-                  </p>
-                )}
-                <p className="text-center text-xs font-medium text-[var(--ink-secondary)]">
-                  Μπορείς να το προσθέσεις στην αρχική οθόνη από τις Ρυθμίσεις όποτε θέλεις.
+                <p className="text-center text-xs font-bold text-[var(--ink-secondary)]">
+                  {installFeedback ||
+                    "Μπορείς να το προσθέσεις στην αρχική οθόνη από τις Ρυθμίσεις όποτε θέλεις."}
                 </p>
                 <button
                   type="button"
@@ -614,13 +679,15 @@ export function NewUserWizard({
       : notifChoice === "push"
         ? pushSubJson
           ? `Κινητό (${hourLabel} · ενεργό) · Καιρός: ${weatherCityLabel}`
-          : `Κινητό (${hourLabel}) · Καιρός: ${weatherCityLabel}`
+          : `Κινητό (${hourLabel} · ανενεργό) · Καιρός: ${weatherCityLabel}`
         : notifChoice === "both"
-          ? `Email & Κινητό (${hourLabel}) · Καιρός: ${weatherCityLabel}`
+          ? pushSubJson
+            ? `Email & Κινητό (${hourLabel}) · Καιρός: ${weatherCityLabel}`
+            : `Email (${hourLabel}) · Καιρός: ${weatherCityLabel}`
           : `Χωρίς ειδοποιήσεις · Καιρός: ${weatherCityLabel}`;
 
   return (
-    <div className="flex min-h-dvh flex-col justify-between px-5 py-6">
+    <div className="flex min-h-dvh flex-col justify-between overflow-x-hidden px-5 py-6">
       <div>
         {/* Μπάρα προόδου 5 βημάτων */}
         <div className="flex items-center justify-between gap-2">

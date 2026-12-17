@@ -20,14 +20,15 @@ export async function POST(req: Request) {
     );
   }
 
-  const supabase = getSupabaseAdmin();
-  const auth = await resolveAuthenticatedProfile(supabase);
+  try {
+    const supabase = getSupabaseAdmin();
+    const auth = await resolveAuthenticatedProfile(supabase);
 
-  if (!auth.authenticated) {
-    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
-  }
+    if (!auth.authenticated) {
+      return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+    }
 
-  const body = await req.json().catch(() => null);
+    const body = await req.json().catch(() => null);
   const subscription = sanitizePushSubscription(body);
   if (!subscription) {
     return NextResponse.json(
@@ -123,6 +124,12 @@ export async function POST(req: Request) {
     ok: true,
     pushSubscriptionCount: nextList.length,
   });
+  } catch {
+    return NextResponse.json(
+      { error: "Προσωρινό πρόβλημα σύνδεσης. Δοκιμάστε ξανά σε λίγο." },
+      { status: 500 }
+    );
+  }
 }
 
 export async function DELETE(req: Request) {
@@ -133,21 +140,33 @@ export async function DELETE(req: Request) {
     );
   }
 
-  const supabase = getSupabaseAdmin();
-  const auth = await resolveAuthenticatedProfile(supabase);
+  try {
+    const supabase = getSupabaseAdmin();
+    const auth = await resolveAuthenticatedProfile(supabase);
 
-  if (!auth.authenticated) {
-    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
-  }
+    if (!auth.authenticated) {
+      return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+    }
 
-  const body = (await req.json().catch(() => ({}))) as { endpoint?: unknown };
-  const endpoint = typeof body?.endpoint === "string" ? body.endpoint.trim() : "";
+    const body = (await req.json().catch(() => ({}))) as {
+      endpoint?: unknown;
+      all?: unknown;
+    };
+    const endpoint = typeof body?.endpoint === "string" ? body.endpoint.trim() : "";
+    const clearAll = body?.all === true;
 
-  if (auth.schemaReady && auth.profile) {
-    const current = sanitizePushSubscriptionsList(auth.profile.push_subscriptions);
-    const nextList = endpoint
-      ? removePushSubscriptionsByEndpoint(current, [endpoint])
-      : [];
+    if (!endpoint && !clearAll) {
+      return NextResponse.json(
+        { error: "Δεν βρέθηκε ενεργή συνδρομή ειδοποιήσεων σε αυτή τη συσκευή." },
+        { status: 400 }
+      );
+    }
+
+    if (auth.schemaReady && auth.profile) {
+      const current = sanitizePushSubscriptionsList(auth.profile.push_subscriptions);
+      const nextList = clearAll
+        ? []
+        : removePushSubscriptionsByEndpoint(current, [endpoint]);
 
     const { error: updateError } = await supabase
       .from("profiles")
@@ -188,9 +207,9 @@ export async function DELETE(req: Request) {
   }
 
   const current = sanitizePushSubscriptionsList(data?.push_subscriptions);
-  const nextList = endpoint
-    ? removePushSubscriptionsByEndpoint(current, [endpoint])
-    : [];
+  const nextList = clearAll
+    ? []
+    : removePushSubscriptionsByEndpoint(current, [endpoint]);
 
   const { error: updateError } = await supabase
     .from("app_settings")
@@ -211,4 +230,10 @@ export async function DELETE(req: Request) {
     ok: true,
     pushSubscriptionCount: nextList.length,
   });
+  } catch {
+    return NextResponse.json(
+      { error: "Προσωρινό πρόβλημα σύνδεσης. Δοκιμάστε ξανά σε λίγο." },
+      { status: 500 }
+    );
+  }
 }

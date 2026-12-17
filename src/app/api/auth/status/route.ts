@@ -84,7 +84,8 @@ export async function GET(req: Request) {
     if (error) {
       return NextResponse.json(
         {
-          configured: false,
+          configured: true,
+          connectionError: true,
           schemaReady: false,
           hasPin: false,
           authenticated: false,
@@ -93,9 +94,9 @@ export async function GET(req: Request) {
           vapidPublicKey,
           profiles: [],
           currentProfile: null,
-          error: "Η βάση δεδομένων δεν έχει αρχικοποιηθεί ακόμη.",
+          error: "Προσωρινό πρόβλημα σύνδεσης με τη βάση δεδομένων.",
         },
-        { status: 200 }
+        { status: 503 }
       );
     }
 
@@ -124,16 +125,21 @@ export async function GET(req: Request) {
       ...(plants !== undefined ? { plants } : {}),
     });
   } catch {
-    return NextResponse.json({
-      configured: false,
-      schemaReady: false,
-      hasPin: false,
-      authenticated: false,
-      maxProfiles: MAX_PROFILES,
-      pushConfigured,
-      vapidPublicKey,
-      profiles: [],
-      currentProfile: null,
-    });
+    return NextResponse.json(
+      {
+        configured: true,
+        connectionError: true,
+        schemaReady: false,
+        hasPin: false,
+        authenticated: false,
+        maxProfiles: MAX_PROFILES,
+        pushConfigured,
+        vapidPublicKey,
+        profiles: [],
+        currentProfile: null,
+        error: "Προσωρινό πρόβλημα σύνδεσης. Δοκιμάστε ξανά σε λίγο.",
+      },
+      { status: 503 }
+    );
   }
 }

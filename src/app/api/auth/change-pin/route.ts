@@ -1,5 +1,12 @@
 import { NextResponse } from "next/server";
-import { hashPin, isValidPinFormat, verifyPin } from "@/lib/auth";
+import {
+  checkLoginRateLimit,
+  clearFailedLogins,
+  hashPin,
+  isValidPinFormat,
+  recordFailedLogin,
+  verifyPin,
+} from "@/lib/auth";
 import { resolveAuthenticatedProfile } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
 
@@ -11,17 +18,28 @@ export async function POST(req: Request) {
     );
   }
 
-  const supabase = getSupabaseAdmin();
-  const auth = await resolveAuthenticatedProfile(supabase);
-
-  if (!auth.authenticated) {
-    return NextResponse.json(
-      { error: "Απαιτείται είσοδος με PIN." },
-      { status: 401 }
-    );
-  }
-
   try {
+    const supabase = getSupabaseAdmin();
+    const auth = await resolveAuthenticatedProfile(supabase);
+
+    if (!auth.authenticated) {
+      return NextResponse.json(
+        { error: "Απαιτείται είσοδος με PIN." },
+        { status: 401 }
+      );
+    }
+
+    const rateKey = `change-pin:${auth.profile?.id ?? "legacy"}`;
+    const limit = checkLoginRateLimit(rateKey);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        {
+          error: `Πολλές αποτυχημένες προσπάθειες. Δοκιμάστε ξανά σε ${limit.retryAfterSeconds} δευτερόλεπτα.`,
+        },
+        { status: 429 }
+      );
+    }
+
     const body = (await req.json().catch(() => ({}))) as {
       currentPin?: string;
       newPin?: string;
@@ -40,12 +58,14 @@ export async function POST(req: Request) {
 
     if (auth.schemaReady && auth.profile) {
       if (!verifyPin(currentPin, auth.profile.pin_hash)) {
+        recordFailedLogin(rateKey);
         return NextResponse.json(
           { error: "Ο τρέχων κωδικός PIN είναι λάθος." },
           { status: 401 }
         );
       }
 
+      clearFailedLogins(rateKey);
       const nextHash = hashPin(newPin);
       const nowIso = new Date().toISOString();
       const { error: updateError } = await supabase
@@ -85,12 +105,14 @@ export async function POST(req: Request) {
     }
 
     if (!verifyPin(currentPin, data.pin_hash)) {
+      recordFailedLogin(rateKey);
       return NextResponse.json(
         { error: "Ο τρέχων κωδικός PIN είναι λάθος." },
         { status: 401 }
       );
     }
 
+    clearFailedLogins(rateKey);
     const nextHash = hashPin(newPin);
     const { error: updateError } = await supabase
       .from("app_settings")
@@ -107,7 +129,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json(
-      { error: "Προέκυψε σφάλμα κατά την αλλαγή του PIN." },
+      { error: "Προσωρινό πρόβλημα σύνδεσης. Δοκιμάστε ξανά σε λίγο." },
       { status: 500 }
     );
   }

@@ -17,8 +17,8 @@ const LazyLuffyStage = dynamic(
 );
 
 export function DeferredThemeMusicPlayer() {
-  const { theme } = useAppContext();
-  if (!isMusicalTheme(theme)) {
+  const { auth, theme } = useAppContext();
+  if (!auth.authenticated || !isMusicalTheme(theme)) {
     return null;
   }
   return <LazyThemeMusicPlayer />;
@@ -29,7 +29,7 @@ export function DeferredLuffyStage() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    if (!luffyVisible || auth.loading) return;
+    if (!auth.authenticated || !luffyVisible || auth.loading) return;
     if (ready) return;
 
     const perf = detectBrowserDevicePerf();
@@ -62,9 +62,9 @@ export function DeferredLuffyStage() {
         clearTimeout(timeoutId);
       }
     };
-  }, [luffyVisible, auth.loading, ready]);
+  }, [auth.authenticated, luffyVisible, auth.loading, ready]);
 
-  if (!luffyVisible || auth.loading || !ready) {
+  if (!auth.authenticated || !luffyVisible || auth.loading || !ready) {
     return null;
   }
 

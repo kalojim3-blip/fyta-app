@@ -20,6 +20,17 @@ import { calculateWateringPlan, sanitizeCareProfile } from "./watering";
 const VALID_POT_SIZES = new Set<PotSize>(["xs", "sm", "md", "lg", "xl"]);
 const VALID_MATERIALS = new Set<PotMaterial>(["plastic", "terracotta", "ceramic"]);
 const VALID_LOCATIONS = new Set<PlantLocation>(["indoor", "balcony"]);
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+]);
+
+export function isSupportedPlantImageMime(mimeType: string | null | undefined): boolean {
+  if (!mimeType) return false;
+  return ALLOWED_IMAGE_MIME_TYPES.has(mimeType.toLowerCase().trim());
+}
 
 export interface ParsedPlantPayload {
   name: string;
@@ -103,6 +114,13 @@ export function validateAndParsePlantPayload(
     }
   }
 
+  if (photoFile && !isSupportedPlantImageMime(photoFile.type)) {
+    return {
+      ok: false,
+      error: "Η φωτογραφία πρέπει να είναι σε μορφή JPG, PNG ή WebP.",
+    };
+  }
+
   if (photoFile && photoFile.size > 6 * 1024 * 1024) {
     return { ok: false, error: "Η φωτογραφία είναι πολύ μεγάλη (μέγιστο 6 MB)." };
   }
@@ -170,7 +188,8 @@ export async function uploadPlantPhoto(
     });
 
   if (error) {
-    throw new Error(`Αποτυχία αποθήκευσης φωτογραφίας: ${error.message}`);
+    console.error("Failed to upload plant photo:", error.message);
+    throw new Error("Αποτυχία αποθήκευσης φωτογραφίας. Δοκιμάστε ξανά.");
   }
   return path;
 }

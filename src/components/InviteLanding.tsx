@@ -43,7 +43,7 @@ export function InviteLanding({ inviterName }: InviteLandingProps) {
 
   const cleanInviter = sanitizeInviterName(inviterName);
   const maxProfiles = auth.maxProfiles || MAX_PROFILES;
-  const hasFreeSlot = auth.profiles.length < maxProfiles;
+  const hasFreeSlot = auth.schemaReady && auth.profiles.length < maxProfiles;
   const showAndroidInAppGate =
     pwaInstall.isAndroidInApp &&
     !bypassInAppGate &&
@@ -63,7 +63,12 @@ export function InviteLanding({ inviterName }: InviteLandingProps) {
   }, [showAndroidInAppGate, pwaInstall]);
 
   useEffect(() => {
-    if (auth.authenticated || hasFreeSlot || fullAlertSentRef.current) {
+    if (
+      !auth.schemaReady ||
+      auth.authenticated ||
+      hasFreeSlot ||
+      fullAlertSentRef.current
+    ) {
       return;
     }
     fullAlertSentRef.current = true;
@@ -72,7 +77,7 @@ export function InviteLanding({ inviterName }: InviteLandingProps) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ inviterName: cleanInviter }),
     }).catch(() => undefined);
-  }, [auth.authenticated, hasFreeSlot, cleanInviter]);
+  }, [auth.schemaReady, auth.authenticated, hasFreeSlot, cleanInviter]);
 
   // Κατάσταση Δ (Φάση 19): Πρόσκληση μέσα από Messenger / Instagram / Facebook σε Android
   if (showAndroidInAppGate) {
@@ -149,6 +154,32 @@ export function InviteLanding({ inviterName }: InviteLandingProps) {
           router.replace("/");
         }}
       />
+    );
+  }
+
+  if (!auth.schemaReady) {
+    return (
+      <div className="flex min-h-dvh flex-col justify-center px-5 py-8">
+        <div className="ghibli-card space-y-4 p-5 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-[var(--btn-primary-border)]/40 bg-[var(--surface-tinted)]">
+            <CartoonPlantIcon className="h-9 w-9" />
+          </div>
+          <h1 className="font-display text-xl font-extrabold text-[var(--ink-primary)]">
+            Η πρόσκληση δεν είναι ακόμη έτοιμη
+          </h1>
+          <p className="text-sm font-medium leading-relaxed text-[var(--ink-secondary)]">
+            Χρειάζεται πρώτα να ολοκληρωθεί η αρχική ρύθμιση της εφαρμογής.
+          </p>
+          <button
+            type="button"
+            onClick={() => router.push("/")}
+            className="ghibli-btn-primary flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-extrabold"
+          >
+            Επιστροφή στην αρχική
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
     );
   }
 

@@ -2,6 +2,7 @@
 
 :root,
 [data-theme="emerald"] {
+  color-scheme: light;
   --bg-desktop: #D8EBD3;
   --bg-page: #FFF8E7;
   --surface-card: #FFFDF6;
@@ -37,9 +38,11 @@
   --nav-active-bg: #349B5F;
   --nav-active-text: #FFFFFF;
   --nav-active-shadow: #1A5633;
+  --accent-text: #1E6B3E;
 }
 
 [data-theme="amber"] {
+  color-scheme: light;
   --bg-desktop: #E8D0B5;
   --bg-page: #FDF1DF;
   --surface-card: #FFF9F0;
@@ -75,9 +78,11 @@
   --nav-active-bg: #DF643B;
   --nav-active-text: #FFFFFF;
   --nav-active-shadow: #852C12;
+  --accent-text: #A83A19;
 }
 
 [data-theme="sky"] {
+  color-scheme: light;
   --bg-desktop: #C6E3F7;
   --bg-page: #F2FAFF;
   --surface-card: #FFFFFF;
@@ -113,9 +118,11 @@
   --nav-active-bg: #2D8ED0;
   --nav-active-text: #FFFFFF;
   --nav-active-shadow: #164C78;
+  --accent-text: #186299;
 }
 
 [data-theme="retro"] {
+  color-scheme: light;
   --bg-desktop: #8BAC0F;
   --bg-page: #E8F4C8;
   --surface-card: #F6FBE4;
@@ -151,9 +158,11 @@
   --nav-active-bg: #2B8A3E;
   --nav-active-text: #FFFFFF;
   --nav-active-shadow: #0F380F;
+  --accent-text: #155B24;
 }
 
 [data-theme="arcade"] {
+  color-scheme: dark;
   --bg-desktop: #070514;
   --bg-page: #0F0B24;
   --surface-card: #181238;
@@ -189,9 +198,11 @@
   --nav-active-bg: #0086B8;
   --nav-active-text: #FFFFFF;
   --nav-active-shadow: #003552;
+  --accent-text: #5EEBFF;
 }
 
 [data-theme="witcher"] {
+  color-scheme: dark;
   --bg-desktop: #09070B;
   --bg-page: #120E16;
   --surface-card: #1C1622;
@@ -227,6 +238,7 @@
   --nav-active-bg: #9E1B32;
   --nav-active-text: #FAF2E6;
   --nav-active-shadow: #3B0712;
+  --accent-text: #E8BE6B;
 }
 
 html,
@@ -337,6 +349,12 @@ h3 {
   background-color: var(--surface-card);
   border-color: var(--btn-primary-bg);
   outline: none;
+}
+
+select.ghibli-input option,
+select option {
+  background-color: var(--surface-card);
+  color: var(--ink-primary);
 }
 
 /* ---------------------------------------------------------------------------

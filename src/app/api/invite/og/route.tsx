@@ -39,7 +39,10 @@ async function loadOgAssets(): Promise<OgAssets> {
         boldFont: toArrayBuffer(boldBuf),
         iconDataUrl: `data:image/png;base64,${iconBuf.toString("base64")}`,
       };
-    })();
+    })().catch((err) => {
+      cachedAssetsPromise = null;
+      throw err;
+    });
   }
 
   return cachedAssetsPromise;

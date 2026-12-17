@@ -50,12 +50,14 @@ export default function PlantDetailPage({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [recalculating, setRecalculating] = useState(false);
+  const [doctorBusy, setDoctorBusy] = useState(false);
   const [undoBusy, setUndoBusy] = useState(false);
   const [toastState, setToastState] = useState<{
     message: string;
     undoSnapshots: PlantUndoSnapshot[] | null;
   } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const deletingRef = useRef(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const plant = cachedPlant ?? fetchedPlant;
@@ -91,44 +93,51 @@ export default function PlantDetailPage({
     };
   }, []);
 
-  const loadPlant = useCallback(async () => {
-    if (!cachedPlant) {
-      setLoading(true);
-    }
-    setError(null);
-    try {
-      const res = await fetch(`/api/plants/${id}`, { cache: "no-store" });
-      const data = (await res.json()) as {
-        plant?: PlantWithMeta;
-        error?: string;
-      };
-      if (!res.ok || !data.plant) {
-        if (!cachedPlant) {
-          setError(data.error || "Το φυτό δεν βρέθηκε.");
+  const loadPlant = useCallback(
+    async (silent: boolean) => {
+      if (deletingRef.current) return;
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
+      try {
+        const res = await fetch(`/api/plants/${id}`, { cache: "no-store" });
+        const data = (await res.json().catch(() => ({}))) as {
+          plant?: PlantWithMeta;
+          error?: string;
+        };
+        if (deletingRef.current) return;
+        if (!res.ok || !data.plant) {
+          if (!silent) {
+            setError(data.error || "Το φυτό δεν βρέθηκε.");
+          }
+          return;
         }
-        return;
+        setFetchedPlant(data.plant);
+        upsertPlant(data.plant);
+      } catch {
+        if (!silent && !deletingRef.current) {
+          setError("Πρόβλημα σύνδεσης. Δοκιμάστε ξανά.");
+        }
+      } finally {
+        if (!silent) {
+          setLoading(false);
+        }
       }
-      setFetchedPlant(data.plant);
-      upsertPlant(data.plant);
-    } catch {
-      if (!cachedPlant) {
-        setError("Πρόβλημα σύνδεσης. Δοκιμάστε ξανά.");
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [id, cachedPlant, upsertPlant]);
+    },
+    [id, upsertPlant]
+  );
 
   useEffect(() => {
-    if (!cachedPlant) {
-      void loadPlant();
-    } else {
+    if (deletingRef.current) return;
+    if (cachedPlant) {
       setLoading(false);
     }
-  }, [cachedPlant, loadPlant]);
+    void loadPlant(Boolean(cachedPlant));
+  }, [id, loadPlant]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleWater = async (manual: boolean) => {
-    if (!plant) return;
+    if (!plant || busy || recalculating || doctorBusy || undoBusy) return;
     setBusy(true);
     try {
       const res = await fetch(`/api/plants/${plant.id}/water`, {
@@ -160,7 +169,7 @@ export default function PlantDetailPage({
   };
 
   const handleStillMoist = async () => {
-    if (!plant) return;
+    if (!plant || busy || recalculating || doctorBusy || undoBusy) return;
     setBusy(true);
     try {
       const res = await fetch(`/api/plants/${plant.id}/moist`, {
@@ -190,7 +199,7 @@ export default function PlantDetailPage({
   };
 
   const handleRecalculate = async () => {
-    if (!plant || recalculating) return;
+    if (!plant || busy || recalculating || doctorBusy || undoBusy) return;
     setRecalculating(true);
     try {
       const res = await fetch(`/api/plants/${plant.id}/recalculate`, {
@@ -216,7 +225,7 @@ export default function PlantDetailPage({
   };
 
   const handleDelete = async () => {
-    if (!plant) return;
+    if (!plant || busy || recalculating || doctorBusy) return;
     setBusy(true);
     try {
       const res = await fetch(`/api/plants/${plant.id}`, { method: "DELETE" });
@@ -226,8 +235,9 @@ export default function PlantDetailPage({
         setBusy(false);
         return;
       }
+      deletingRef.current = true;
+      router.replace("/plants");
       removePlant(plant.id);
-      router.push("/plants");
     } catch {
       showToast("Πρόβλημα σύνδεσης.");
       setBusy(false);
@@ -236,7 +246,11 @@ export default function PlantDetailPage({
 
   const handleUndo = async () => {
     const snapshots = toastState?.undoSnapshots;
-    if (!snapshots || snapshots.length === 0 || undoBusy) return;
+    if (!snapshots || snapshots.length === 0 || undoBusy || busy || recalculating) return;
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
     setUndoBusy(true);
     try {
       const res = await fetch("/api/plants/undo", {
@@ -244,13 +258,16 @@ export default function PlantDetailPage({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ snapshots }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         plants?: PlantWithMeta[];
         message?: string;
         error?: string;
       };
       if (!res.ok || !data.plants || data.plants.length === 0) {
-        showToast(data.error || "Δεν ήταν δυνατή η αναίρεση.");
+        showToast(
+          data.error || "Δεν ήταν δυνατή η αναίρεση.",
+          res.status === 409 || res.status === 404 ? null : snapshots
+        );
         return;
       }
       const restored = data.plants[0];
@@ -258,7 +275,7 @@ export default function PlantDetailPage({
       upsertPlant(restored);
       showToast(data.message || "Η ενέργεια αναιρέθηκε!");
     } catch {
-      showToast("Πρόβλημα σύνδεσης.");
+      showToast("Πρόβλημα σύνδεσης. Δοκιμάστε ξανά αναίρεση.", snapshots);
     } finally {
       setUndoBusy(false);
     }
@@ -291,6 +308,17 @@ export default function PlantDetailPage({
   }
 
   const roomBadge = getDistinctRoomBadge(plant.location, plant.room);
+  const overdueDays = Math.abs(plant.days_until_check);
+  const primaryDisplayName = (() => {
+    const recognized = plant.care_profile?.recognizedSpecies?.trim();
+    const comp = plant.plan.companionPlantName?.trim();
+    if (!recognized) return plant.name;
+    if (comp && recognized.includes("&")) {
+      const idx = recognized.indexOf("&");
+      if (idx > 0) return recognized.slice(0, idx).trim();
+    }
+    return recognized;
+  })();
 
   return (
     <div className="space-y-4 px-4 pt-4 pb-6">
@@ -340,9 +368,9 @@ export default function PlantDetailPage({
             </button>
             <button
               type="button"
-              disabled={busy || recalculating}
+              disabled={busy || recalculating || doctorBusy}
               onClick={() => void handleDelete()}
-              className="min-h-[44px] rounded-2xl border-2 border-[#7A1E12] bg-[var(--accent-warm)] text-sm font-extrabold text-white shadow-[0_3px_0_#7A1E12] transition active:translate-y-0.5"
+              className="min-h-[44px] rounded-2xl border-2 border-[#7A1E12] bg-[var(--accent-warm)] text-sm font-extrabold text-white shadow-[0_3px_0_#7A1E12] transition active:translate-y-0.5 disabled:opacity-60"
             >
               Ναι, διαγραφή
             </button>
@@ -372,7 +400,12 @@ export default function PlantDetailPage({
                   {roomBadge ? ` · ${roomBadge}` : ""}
                 </p>
               </div>
-              {plant.is_due_today ? (
+              {plant.is_overdue ? (
+                <span className="shrink-0 rounded-full border border-white/40 bg-gradient-to-r from-[var(--accent-warm)] to-[var(--accent-warm-to)] px-3 py-1 text-xs font-extrabold text-white shadow-sm">
+                  Καθυστέρηση {overdueDays}{" "}
+                  {overdueDays === 1 ? "ημέρα" : "ημέρες"}
+                </span>
+              ) : plant.is_due_today ? (
                 <span className="shrink-0 rounded-full border border-white/40 bg-gradient-to-r from-[var(--accent-warm)] to-[var(--accent-warm-to)] px-3 py-1 text-xs font-extrabold text-white shadow-sm">
                   Για έλεγχο σήμερα
                 </span>
@@ -388,12 +421,14 @@ export default function PlantDetailPage({
           <div className="relative overflow-hidden bg-gradient-to-br from-[var(--hero-from)] via-[var(--hero-via)] to-[var(--hero-to)] p-5 text-white">
             <GhibliHeaderBackdrop theme={theme} />
             <div className="relative z-10 flex items-start justify-between gap-2">
-              <div className="flex items-center gap-3">
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-white/50 bg-white/25">
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-white/50 bg-white/25">
                   <CartoonPlantIcon className="h-10 w-10" />
                 </div>
-                <div>
-                  <h1 className="font-display text-2xl font-extrabold">{plant.name}</h1>
+                <div className="min-w-0 flex-1">
+                  <h1 className="font-display break-words text-2xl font-extrabold">
+                    {plant.name}
+                  </h1>
                   <p className="text-xs font-semibold text-white/90">
                     {plant.plan.isCompanionPot ? "2 φυτά μαζί · " : ""}
                     {plant.plan.profileLabel}
@@ -401,7 +436,12 @@ export default function PlantDetailPage({
                   </p>
                 </div>
               </div>
-              {plant.is_due_today ? (
+              {plant.is_overdue ? (
+                <span className="shrink-0 rounded-full border border-white/40 bg-gradient-to-r from-[var(--accent-warm)] to-[var(--accent-warm-to)] px-3 py-1 text-xs font-extrabold text-white">
+                  Καθυστέρηση {overdueDays}{" "}
+                  {overdueDays === 1 ? "ημέρα" : "ημέρες"}
+                </span>
+              ) : plant.is_due_today ? (
                 <span className="shrink-0 rounded-full border border-white/40 bg-gradient-to-r from-[var(--accent-warm)] to-[var(--accent-warm-to)] px-3 py-1 text-xs font-extrabold text-white">
                   Για έλεγχο σήμερα
                 </span>
@@ -432,7 +472,8 @@ export default function PlantDetailPage({
               Οδηγίες φροντίδας ({plant.plan.seasonLabel})
             </h2>
             <span className="rounded-full border border-white/40 bg-white/25 px-2.5 py-0.5 text-xs font-extrabold">
-              Κάθε {plant.plan.frequencyDays} ημέρες
+              Κάθε {plant.plan.frequencyDays}{" "}
+              {plant.plan.frequencyDays === 1 ? "ημέρα" : "ημέρες"}
             </span>
           </div>
 
@@ -441,7 +482,11 @@ export default function PlantDetailPage({
               <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-[#FFF2A6]" />
               <span>
                 <strong>Επόμενος έλεγχος:</strong>{" "}
-                {plant.is_due_today ? "Σήμερα" : formatGreekDate(plant.next_check_date)}
+                {plant.is_overdue
+                  ? `Καθυστέρηση ${overdueDays} ${overdueDays === 1 ? "ημέρα" : "ημέρες"}`
+                  : plant.is_due_today
+                    ? "Σήμερα"
+                    : formatGreekDate(plant.next_check_date)}
               </span>
             </div>
             <div className="flex items-start gap-2.5">
@@ -502,7 +547,7 @@ export default function PlantDetailPage({
 
           <button
             type="button"
-            disabled={busy || recalculating}
+            disabled={busy || recalculating || doctorBusy || undoBusy}
             onClick={() => void handleRecalculate()}
             className="ghibli-btn-surface flex min-h-[42px] w-full items-center justify-center gap-2 rounded-2xl px-3 text-xs font-extrabold disabled:opacity-60"
           >
@@ -518,7 +563,7 @@ export default function PlantDetailPage({
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
-              disabled={busy || recalculating}
+              disabled={busy || recalculating || doctorBusy || undoBusy}
               onClick={() => void handleWater(false)}
               className="ghibli-btn-primary flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl px-3 text-sm font-extrabold disabled:opacity-60"
             >
@@ -531,7 +576,7 @@ export default function PlantDetailPage({
             </button>
             <button
               type="button"
-              disabled={busy || recalculating}
+              disabled={busy || recalculating || doctorBusy || undoBusy}
               onClick={() => void handleStillMoist()}
               className="ghibli-btn-secondary flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl px-2.5 text-center text-xs font-extrabold leading-tight sm:text-sm disabled:opacity-60"
             >
@@ -543,7 +588,7 @@ export default function PlantDetailPage({
 
         <button
           type="button"
-          disabled={busy || recalculating}
+          disabled={busy || recalculating || doctorBusy || undoBusy}
           onClick={() => void handleWater(true)}
           className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-extrabold disabled:opacity-60 ${
             plant.is_due_today ? "ghibli-btn-surface" : "ghibli-btn-primary"
@@ -557,7 +602,8 @@ export default function PlantDetailPage({
       {/* Γιατρός Φυτών */}
       <PlantDoctorSection
         plant={plant}
-        disabled={busy || recalculating}
+        disabled={busy || recalculating || undoBusy}
+        onBusyChange={setDoctorBusy}
         onPlantUpdated={(updated) => {
           setFetchedPlant(updated);
           upsertPlant(updated);
@@ -602,8 +648,7 @@ export default function PlantDetailPage({
                 Σύνθεση (2 φυτά μαζί)
               </dt>
               <dd className="mt-0.5 font-bold text-[var(--ink-primary)]">
-                {(plant.care_profile?.recognizedSpecies || plant.name)} &{" "}
-                {plant.plan.companionPlantName}
+                {primaryDisplayName} &amp; {plant.plan.companionPlantName}
               </dd>
             </div>
           )}

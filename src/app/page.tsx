@@ -53,7 +53,8 @@ export default function TodayPage() {
     upsertPlant,
     upsertPlants,
   } = useAppContext();
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
+  const busyIdsRef = useRef<Set<string>>(new Set());
   const [toastState, setToastState] = useState<{
     message: string;
     undoSnapshots: PlantUndoSnapshot[] | null;
@@ -104,7 +105,10 @@ export default function TodayPage() {
   }, [plantsLoaded, plantsLoading, refreshPlants]);
 
   const handleAction = async (plantId: string, action: "water" | "moist") => {
-    setBusyId(plantId);
+    if (busyIdsRef.current.has(plantId) || wateringAll || undoBusy) return;
+    setConfirmWaterAll(false);
+    busyIdsRef.current.add(plantId);
+    setBusyIds(new Set(busyIdsRef.current));
     try {
       const res = await fetch(`/api/plants/${plantId}/${action}`, {
         method: "POST",
@@ -123,7 +127,6 @@ export default function TodayPage() {
       }
 
       upsertPlant(data.plant);
-      setConfirmWaterAll(false);
       showToast(
         data.message || "Ενημερώθηκε!",
         data.undoSnapshot ? [data.undoSnapshot] : null
@@ -131,12 +134,20 @@ export default function TodayPage() {
     } catch {
       showToast("Πρόβλημα σύνδεσης.");
     } finally {
-      setBusyId(null);
+      busyIdsRef.current.delete(plantId);
+      setBusyIds(new Set(busyIdsRef.current));
     }
   };
 
   const handleWaterAll = async (targetPlants: PlantWithMeta[]) => {
-    if (targetPlants.length === 0 || wateringAll) return;
+    if (
+      targetPlants.length === 0 ||
+      wateringAll ||
+      busyIdsRef.current.size > 0 ||
+      undoBusy
+    ) {
+      return;
+    }
     setWateringAll(true);
     try {
       const res = await fetch("/api/plants/water-all", {
@@ -170,7 +181,11 @@ export default function TodayPage() {
 
   const handleUndo = async () => {
     const snapshots = toastState?.undoSnapshots;
-    if (!snapshots || snapshots.length === 0 || undoBusy) return;
+    if (!snapshots || snapshots.length === 0 || undoBusy || wateringAll) return;
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
     setUndoBusy(true);
     try {
       const res = await fetch("/api/plants/undo", {
@@ -178,20 +193,23 @@ export default function TodayPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ snapshots }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         plants?: PlantWithMeta[];
         message?: string;
         error?: string;
       };
       if (!res.ok || !data.plants) {
-        showToast(data.error || "Δεν ήταν δυνατή η αναίρεση.");
+        showToast(
+          data.error || "Δεν ήταν δυνατή η αναίρεση.",
+          res.status === 409 || res.status === 404 ? null : snapshots
+        );
         return;
       }
 
       upsertPlants(data.plants);
       showToast(data.message || "Η ενέργεια αναιρέθηκε!");
     } catch {
-      showToast("Πρόβλημα σύνδεσης.");
+      showToast("Πρόβλημα σύνδεσης. Δοκιμάστε ξανά αναίρεση.", snapshots);
     } finally {
       setUndoBusy(false);
     }
@@ -407,7 +425,7 @@ export default function TodayPage() {
               {visibleDuePlants.length >= 2 && (
                 <button
                   type="button"
-                  disabled={wateringAll || busyId !== null}
+                  disabled={wateringAll || busyIds.size > 0 || undoBusy}
                   onClick={() => setConfirmWaterAll((prev) => !prev)}
                   className="ghibli-btn-primary inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 text-xs font-extrabold disabled:opacity-60"
                 >
@@ -434,7 +452,7 @@ export default function TodayPage() {
                   </button>
                   <button
                     type="button"
-                    disabled={wateringAll}
+                    disabled={wateringAll || busyIds.size > 0 || undoBusy}
                     onClick={() => void handleWaterAll(visibleDuePlants)}
                     className="ghibli-btn-primary flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl text-xs font-extrabold disabled:opacity-60"
                   >
@@ -526,7 +544,7 @@ export default function TodayPage() {
             ) : (
               <div className="space-y-4">
                 {visibleDuePlants.map((plant) => {
-                  const isBusy = busyId === plant.id || wateringAll;
+                  const isBusy = busyIds.has(plant.id) || wateringAll || undoBusy;
                   const overdueDays = Math.abs(plant.days_until_check);
                   const roomBadge = getDistinctRoomBadge(plant.location, plant.room);
                   return (
@@ -675,7 +693,7 @@ export default function TodayPage() {
                 </h2>
                 <Link
                   href="/plants"
-                  className="text-xs font-extrabold text-[var(--btn-primary-bg)]"
+                  className="text-xs font-extrabold text-[var(--accent-text)]"
                 >
                   Όλα τα φυτά ({plants.length})
                 </Link>

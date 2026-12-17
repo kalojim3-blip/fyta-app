@@ -24,13 +24,45 @@ export function isGmailConfigured(): boolean {
   return getGmailConfig() !== null;
 }
 
-export function encodeMimeHeader(value: string): string {
-  // Αν περιέχει μόνο ασφαλές ASCII χωρίς ελέγχους, επιστρέφεται αυτούσιο
-  if (/^[\x20-\x7E]*$/.test(value)) {
-    return value;
+function sanitizeHeaderSingleLine(value: string): string {
+  return value.replace(/[\r\n]+/g, " ").trim();
+}
+
+function sanitizeEmailAddress(value: string): string {
+  return value.replace(/[\r\n<>]/g, "").trim();
+}
+
+function chunkUtf8ForEncodedWord(text: string, maxEncodedWordLen: number = 75): string[] {
+  const prefix = "=?UTF-8?B?";
+  const suffix = "?=";
+  const maxBase64Len = maxEncodedWordLen - prefix.length - suffix.length;
+  const maxBytesPerChunk = Math.floor(maxBase64Len / 4) * 3;
+  const chunks: string[] = [];
+  let current = "";
+
+  for (const ch of text) {
+    const candidate = current + ch;
+    if (Buffer.byteLength(candidate, "utf8") > maxBytesPerChunk && current.length > 0) {
+      chunks.push(`${prefix}${Buffer.from(current, "utf8").toString("base64")}${suffix}`);
+      current = ch;
+    } else {
+      current = candidate;
+    }
   }
-  const encoded = Buffer.from(value, "utf8").toString("base64");
-  return `=?UTF-8?B?${encoded}?=`;
+  if (current) {
+    chunks.push(`${prefix}${Buffer.from(current, "utf8").toString("base64")}${suffix}`);
+  }
+  return chunks;
+}
+
+export function encodeMimeHeader(value: string): string {
+  const clean = sanitizeHeaderSingleLine(value);
+  // Αν περιέχει μόνο ασφαλές ASCII χωρίς ελέγχους, επιστρέφεται αυτούσιο
+  if (/^[\x20-\x7E]*$/.test(clean)) {
+    return clean;
+  }
+  const words = chunkUtf8ForEncodedWord(clean, 75);
+  return words.join("\r\n ");
 }
 
 function wrapBase64(text: string): string {
@@ -58,15 +90,19 @@ export function buildMimeMessage(params: {
   text: string;
   html: string;
 }): { messageId: string; raw: string } {
+  const cleanFromEmail = sanitizeEmailAddress(params.fromEmail);
+  const cleanToEmail = sanitizeEmailAddress(params.to);
+  const cleanFromName = sanitizeHeaderSingleLine(params.fromName);
+  const cleanSubject = sanitizeHeaderSingleLine(params.subject);
   const boundary = `fyta_${crypto.randomBytes(12).toString("hex")}`;
-  const domain = params.fromEmail.split("@")[1] || "gmail.com";
+  const domain = cleanFromEmail.split("@")[1] || "gmail.com";
   const messageId = `<${crypto.randomUUID()}@${domain}>`;
-  const fromHeader = `${encodeMimeHeader(params.fromName)} <${params.fromEmail}>`;
+  const fromHeader = `${encodeMimeHeader(cleanFromName)} <${cleanFromEmail}>`;
 
   const lines = [
     `From: ${fromHeader}`,
-    `To: <${params.to}>`,
-    `Subject: ${encodeMimeHeader(params.subject)}`,
+    `To: <${cleanToEmail}>`,
+    `Subject: ${encodeMimeHeader(cleanSubject)}`,
     `Date: ${new Date().toUTCString()}`,
     `Message-ID: ${messageId}`,
     `MIME-Version: 1.0`,
@@ -246,36 +282,51 @@ export async function sendMailViaSmtp(params: {
   const port = params.port ?? 465;
   const secure = params.secure ?? true;
   const cleanPass = cleanGmailAppPassword(params.appPassword);
+  const cleanUser = sanitizeEmailAddress(params.user);
+  const cleanTo = sanitizeEmailAddress(params.to);
+
+  if (!cleanTo || !cleanTo.includes("@")) {
+    return { ok: false, error: "Μη έγκυρη διεύθυνση email παραλήπτη." };
+  }
 
   let socket: net.Socket;
   try {
     socket = await new Promise<net.Socket>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        reject(new Error("Αδυναμία σύνδεσης στον διακομιστή Gmail."));
-      }, 10_000);
-
+      let settled = false;
       const sock = secure
         ? tls.connect({ host, port, servername: host }, () => {
+            if (settled) return;
+            settled = true;
             clearTimeout(timer);
             resolve(sock);
           })
         : net.connect({ host, port }, () => {
+            if (settled) return;
+            settled = true;
             clearTimeout(timer);
             resolve(sock);
           });
 
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        sock.destroy();
+        reject(new Error("Αδυναμία σύνδεσης στον διακομιστή Gmail."));
+      }, 10_000);
+
       sock.once("error", (err) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
+        sock.destroy();
         reject(err);
       });
     });
   } catch (err) {
+    console.error("Gmail SMTP connection error:", err);
     return {
       ok: false,
-      error:
-        err instanceof Error
-          ? err.message
-          : "Προέκυψε σφάλμα σύνδεσης με το Gmail.",
+      error: "Προέκυψε σφάλμα σύνδεσης με το Gmail. Δοκιμάστε ξανά σε λίγο.",
     };
   }
 
@@ -284,27 +335,27 @@ export async function sendMailViaSmtp(params: {
   try {
     const greeting = await session.readResponse();
     if (greeting.code !== 220) {
-      throw new Error(`Αναπάντητος διακομιστής Gmail (${greeting.code}).`);
+      throw new Error(`Unexpected SMTP greeting ${greeting.code}`);
     }
 
     await session.sendCommand("EHLO fyta-app.local", [250]);
     await session.sendCommand("AUTH LOGIN", [334]);
     await session.sendCommand(
-      Buffer.from(params.user, "utf8").toString("base64"),
+      Buffer.from(cleanUser, "utf8").toString("base64"),
       [334]
     );
     await session.sendCommand(
       Buffer.from(cleanPass, "utf8").toString("base64"),
       [235]
     );
-    await session.sendCommand(`MAIL FROM:<${params.user}>`, [250]);
-    await session.sendCommand(`RCPT TO:<${params.to}>`, [250, 251]);
+    await session.sendCommand(`MAIL FROM:<${cleanUser}>`, [250]);
+    await session.sendCommand(`RCPT TO:<${cleanTo}>`, [250, 251]);
     await session.sendCommand("DATA", [354]);
 
     const mime = buildMimeMessage({
       fromName: params.fromName || "Τα Φυτά μου",
-      fromEmail: params.user,
-      to: params.to,
+      fromEmail: cleanUser,
+      to: cleanTo,
       subject: params.subject,
       text: params.text,
       html: params.html,
@@ -321,6 +372,7 @@ export async function sendMailViaSmtp(params: {
     return { ok: true, id: mime.messageId };
   } catch (err) {
     const rawMsg = err instanceof Error ? err.message : "";
+    console.error("Gmail SMTP send error:", rawMsg);
     if (rawMsg.includes("535") || rawMsg.includes("Username and Password")) {
       return {
         ok: false,
@@ -330,7 +382,7 @@ export async function sendMailViaSmtp(params: {
     }
     return {
       ok: false,
-      error: rawMsg || "Αποτυχία αποστολής email μέσω Gmail.",
+      error: "Αποτυχία αποστολής email μέσω Gmail. Δοκιμάστε ξανά σε λίγο.",
     };
   } finally {
     session.close();

@@ -19,8 +19,16 @@ import {
   POT_SIZE_OPTIONS,
 } from "@/lib/types";
 
+import { normalizePlantName } from "@/lib/watering";
+
 export default function PlantsListPage() {
-  const { plants, plantsLoading, plantsLoaded, refreshPlants } = useAppContext();
+  const {
+    plants,
+    plantsLoading,
+    plantsLoaded,
+    plantsError,
+    refreshPlants,
+  } = useAppContext();
   const [query, setQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState<"all" | PlantLocation>("all");
   const [roomFilter, setRoomFilter] = useState<string>("all");
@@ -32,17 +40,21 @@ export default function PlantsListPage() {
   }, [plantsLoaded, plantsLoading, refreshPlants]);
 
   const loading = !plantsLoaded && plantsLoading;
+  const error = !plantsLoaded ? plantsError : null;
 
   const availableRooms = extractPlantRooms(plants);
   const unassignedCount = countPlantsWithoutRoom(plants);
 
+  const normalizedQuery = normalizePlantName(query);
   const filtered = plants.filter((p) => {
-    const q = query.trim().toLowerCase();
     const matchesQuery =
-      q === "" ||
-      p.name.toLowerCase().includes(q) ||
-      (p.care_profile?.companionPlant?.name ?? "").toLowerCase().includes(q) ||
-      (p.room ?? "").toLowerCase().includes(q);
+      normalizedQuery === "" ||
+      normalizePlantName(p.name).includes(normalizedQuery) ||
+      normalizePlantName(p.care_profile?.companionPlant?.name ?? "").includes(
+        normalizedQuery
+      ) ||
+      normalizePlantName(p.room ?? "").includes(normalizedQuery) ||
+      normalizePlantName(p.notes ?? "").includes(normalizedQuery);
     const matchesLocation =
       locationFilter === "all" || p.location === locationFilter;
     const matchesRoom = matchesRoomFilter(p, roomFilter);
@@ -187,6 +199,17 @@ export default function PlantsListPage() {
       {loading ? (
         <div className="flex justify-center py-14">
           <Loader2 className="h-7 w-7 animate-spin text-[var(--btn-primary-bg)]" />
+        </div>
+      ) : error ? (
+        <div className="ghibli-card p-6 text-center">
+          <p className="text-sm font-bold text-[var(--accent-warm-text)]">{error}</p>
+          <button
+            type="button"
+            onClick={() => void refreshPlants({ silent: false })}
+            className="ghibli-btn-primary mt-4 min-h-[44px] rounded-2xl px-5 text-sm font-bold"
+          >
+            Δοκιμή ξανά
+          </button>
         </div>
       ) : filtered.length === 0 ? (
         <div className="ghibli-card p-6 text-center">

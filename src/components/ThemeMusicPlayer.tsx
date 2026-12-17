@@ -4,6 +4,7 @@ import React, { useEffect } from "react";
 import { Music, Play, Volume2, VolumeX } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
 import {
+  onThemeAudioRunning,
   pauseThemeMusic,
   resumeThemeMusic,
   startThemeMusic,
@@ -30,8 +31,15 @@ export function ThemeMusicPlayer() {
       return;
     }
 
+    let unlockDone = false;
+    const unsubscribeAudio = onThemeAudioRunning(() => {
+      unlockDone = true;
+      setMusicPlaybackState("playing");
+    });
+
     const res = startThemeMusic(theme);
     if (res === "playing") {
+      unlockDone = true;
       setMusicPlaybackState("playing");
     } else if (res === "blocked") {
       setMusicPlaybackState("waiting_tap");
@@ -39,7 +47,6 @@ export function ThemeMusicPlayer() {
       setMusicPlaybackState("idle");
     }
 
-    let unlockDone = res === "playing";
     const handleUnlock = () => {
       if (unlockDone) return;
       const unlocked = resumeThemeMusic(theme);
@@ -54,6 +61,7 @@ export function ThemeMusicPlayer() {
 
     const handleVisibility = () => {
       if (document.hidden) {
+        unlockDone = false;
         pauseThemeMusic();
       } else if (!musicMuted) {
         const resumed = resumeThemeMusic(theme);
@@ -74,6 +82,7 @@ export function ThemeMusicPlayer() {
     window.addEventListener("pagehide", handlePageHide);
 
     return () => {
+      unsubscribeAudio();
       window.removeEventListener("pointerdown", handleUnlock);
       window.removeEventListener("keydown", handleUnlock);
       document.removeEventListener("visibilitychange", handleVisibility);

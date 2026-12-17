@@ -106,17 +106,54 @@ export async function GET(req: NextRequest) {
         continue;
       }
 
-      const profilePlants = plantsByProfile.get(profile.id) ?? [];
-      const duePlants = buildDuePlantReminders(profilePlants, now);
-
-      if (duePlants.length === 0) {
-        await supabase
+      // Ατομικό claim της ημέρας πριν την αποστολή ώστε να μην σταλούν διπλά email/push από παράλληλα crons
+      let claimedSlot = false;
+      if (!force) {
+        const { data: claimedRow, error: claimError } = await supabase
           .from("profiles")
           .update({
             last_reminder_sent_date: todayYmd,
             updated_at: new Date().toISOString(),
           })
-          .eq("id", profile.id);
+          .eq("id", profile.id)
+          .or(
+            `last_reminder_sent_date.is.null,last_reminder_sent_date.neq.${todayYmd}`
+          )
+          .select("id")
+          .maybeSingle();
+
+        if (!claimError && !claimedRow) {
+          results.push({
+            profileId: profile.id,
+            status: "skipped:already_sent_today",
+            dueCount: 0,
+            emailSent: false,
+            pushSent: 0,
+          });
+          continue;
+        }
+        claimedSlot = Boolean(claimedRow);
+      }
+
+      const profilePlants = plantsByProfile.get(profile.id) ?? [];
+      const duePlants = buildDuePlantReminders(profilePlants, now);
+      const hasBalconyPlants = profilePlants.some((p) => p.location === "balcony");
+      let weatherAlert: WeatherAlert | null = null;
+      if (hasBalconyPlants) {
+        const weatherRes = await getWeatherAlertForCity(profile.weather_city);
+        weatherAlert = weatherRes.alert;
+      }
+
+      if (duePlants.length === 0 && !weatherAlert) {
+        if (!claimedSlot) {
+          await supabase
+            .from("profiles")
+            .update({
+              last_reminder_sent_date: todayYmd,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", profile.id);
+        }
 
         results.push({
           profileId: profile.id,
@@ -126,13 +163,6 @@ export async function GET(req: NextRequest) {
           pushSent: 0,
         });
         continue;
-      }
-
-      const hasBalconyPlants = profilePlants.some((p) => p.location === "balcony");
-      let weatherAlert: WeatherAlert | null = null;
-      if (hasBalconyPlants) {
-        const weatherRes = await getWeatherAlertForCity(profile.weather_city);
-        weatherAlert = weatherRes.alert;
       }
 
       const targetEmail = resolveProfileEmail(profile);
@@ -179,11 +209,19 @@ export async function GET(req: NextRequest) {
       }
 
       const anyDelivered = emailOk || pushSent > 0;
-      if (anyDelivered) {
+      if (anyDelivered && !claimedSlot) {
         await supabase
           .from("profiles")
           .update({
             last_reminder_sent_date: todayYmd,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", profile.id);
+      } else if (!anyDelivered && claimedSlot) {
+        await supabase
+          .from("profiles")
+          .update({
+            last_reminder_sent_date: profile.last_reminder_sent_date,
             updated_at: new Date().toISOString(),
           })
           .eq("id", profile.id);

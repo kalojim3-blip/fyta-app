@@ -135,11 +135,6 @@ export function PlantWrappedWizard() {
   };
 
   const handleBack = () => {
-    if (returnToSummary && step !== 6) {
-      setReturnToSummary(false);
-      goToStep(6, "prev");
-      return;
-    }
     if (step === 1) {
       setCustomSpeciesOpen(false);
       if (speciesSubStep === "plant2") {
@@ -150,6 +145,11 @@ export function PlantWrappedWizard() {
         setSpeciesSubStep("confirm_two");
         return;
       }
+    }
+    if (returnToSummary && step !== 6) {
+      setReturnToSummary(false);
+      goToStep(6, "prev");
+      return;
     }
     if (step > 0) {
       goToStep(step - 1, "prev");
@@ -195,13 +195,26 @@ export function PlantWrappedWizard() {
 
   const handlePhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
     skipPhotoModeRef.current = false;
     setError(null);
     setAnalyzing(true);
     try {
-      const compressed = await compressImageFile(file);
+      let compressed: File;
+      try {
+        compressed = await compressImageFile(file);
+      } catch (compressErr) {
+        setPhotoFile(null);
+        setPhotoPreview(null);
+        setError(
+          compressErr instanceof Error
+            ? compressErr.message
+            : "Η φωτογραφία δεν υποστηρίζεται. Δοκιμάστε εικόνα JPG, PNG ή WebP."
+        );
+        return;
+      }
       setPhotoFile(compressed);
       setPhotoPreview(URL.createObjectURL(compressed));
 
@@ -264,9 +277,12 @@ export function PlantWrappedWizard() {
       .catch(() => undefined);
   };
 
+  const fallbackNameRef = useRef(name);
+  fallbackNameRef.current = name;
+
   useEffect(() => {
     if (step !== 6) return;
-    const cleanSpecies = (speciesName || name).trim();
+    const cleanSpecies = (speciesName || fallbackNameRef.current).trim();
     if (!cleanSpecies) return;
     const activeCompanion = isTwoPlants ? companionSpeciesName.trim() : "";
     const activeCompanionSci = isTwoPlants ? (companionScientificName ?? "") : "";
@@ -320,8 +336,8 @@ export function PlantWrappedWizard() {
           setSelectedCareProfile(data.careProfile);
           setCareEvalState("done");
         } else {
-          if (data?.careProfile && !selectedCareProfile) {
-            setSelectedCareProfile(data.careProfile);
+          if (data?.careProfile) {
+            setSelectedCareProfile((prev) => prev ?? data.careProfile!);
           }
           setCareEvalState("error");
         }
@@ -338,7 +354,6 @@ export function PlantWrappedWizard() {
   }, [
     step,
     speciesName,
-    name,
     scientificName,
     isTwoPlants,
     companionSpeciesName,
@@ -347,7 +362,6 @@ export function PlantWrappedWizard() {
     potMaterial,
     hasDrainage,
     location,
-    selectedCareProfile,
   ]);
 
   const livePlan = useMemo(
@@ -740,6 +754,12 @@ export function PlantWrappedWizard() {
               )}
             </div>
 
+            {error && (
+              <p className="mb-3 rounded-2xl border border-red-200/70 bg-red-950/60 px-3.5 py-2.5 text-center text-xs font-bold text-[#FFD9D4]">
+                {error}
+              </p>
+            )}
+
             <button
               type="button"
               disabled={analyzing}
@@ -1029,6 +1049,23 @@ export function PlantWrappedWizard() {
                     setCompanionSpeciesName("");
                     setCompanionScientificName(undefined);
                     setCompanionCareProfile(null);
+                    if (speciesName.trim()) {
+                      setName(speciesName.trim());
+                    }
+                    if (primarySpeciesCareProfile) {
+                      const cleanProfile = { ...primarySpeciesCareProfile };
+                      delete cleanProfile.companionPlant;
+                      delete cleanProfile.companionCompatibility;
+                      delete cleanProfile.companionAdvice;
+                      setSelectedCareProfile(cleanProfile);
+                    } else if (selectedCareProfile) {
+                      const cleanProfile = { ...selectedCareProfile };
+                      delete cleanProfile.companionPlant;
+                      delete cleanProfile.companionCompatibility;
+                      delete cleanProfile.companionAdvice;
+                      setSelectedCareProfile(cleanProfile);
+                    }
+                    evaluatedKeyRef.current = null;
                   }}
                   className="flex min-h-[40px] w-full items-center justify-center rounded-2xl border border-white/35 bg-black/20 px-4 text-xs font-bold text-white"
                 >
@@ -1591,7 +1628,8 @@ export function PlantWrappedWizard() {
                     Πρόγραμμα ποτίσματος ({livePlan.seasonLabel})
                   </span>
                   <span className="rounded-full border border-[var(--btn-primary-border)] bg-[var(--btn-primary-bg)] px-2.5 py-0.5 text-xs font-extrabold text-white">
-                    Κάθε {livePlan.frequencyDays} ημέρες
+                    Κάθε {livePlan.frequencyDays}{" "}
+                    {livePlan.frequencyDays === 1 ? "ημέρα" : "ημέρες"}
                   </span>
                 </div>
 

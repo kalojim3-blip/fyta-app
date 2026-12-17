@@ -179,7 +179,10 @@ export function recordFailedLogin(key: string): void {
   const now = Date.now();
   const entry = loginAttempts.get(key);
   if (!entry || entry.lockedUntil <= now) {
-    const nextCount = entry && entry.lockedUntil <= now ? 1 : (entry?.count ?? 0) + 1;
+    const previousLockExpired = Boolean(
+      entry && entry.lockedUntil > 0 && entry.lockedUntil <= now
+    );
+    const nextCount = previousLockExpired ? 1 : (entry?.count ?? 0) + 1;
     const lockedUntil = nextCount >= 5 ? now + 30_000 : 0;
     loginAttempts.set(key, { count: nextCount, lockedUntil });
     return;

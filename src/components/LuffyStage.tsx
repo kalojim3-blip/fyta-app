@@ -642,6 +642,12 @@ export function LuffyStage() {
             enterState(next, stageWidth, floorY, stageLeft);
           }
         }
+      } else if (
+        sim.state !== "sitting" &&
+        sim.state !== "away" &&
+        sim.stateElapsed >= sim.stateDuration
+      ) {
+        enterState("sitting", stageWidth, floorY, stageLeft);
       }
 
       // Natural blinking
@@ -756,7 +762,7 @@ export function LuffyStage() {
   return (
     <div
       ref={stageRef}
-      className="pointer-events-none fixed inset-y-0 left-1/2 z-50 w-full max-w-[460px] -translate-x-1/2 overflow-hidden"
+      className="pointer-events-none fixed inset-y-0 left-1/2 z-30 w-full max-w-[460px] -translate-x-1/2 overflow-hidden"
     >
       {/* World-anchored poop props (stay behind on spot while Luffy walks away) */}
       {poops.map((p) => (
@@ -892,11 +898,12 @@ export function LuffyStage() {
         </button>
         <button
           type="button"
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={handleDismissLuffy}
           aria-label="Προσωρινή απόκρυψη Luffy"
           title="Απόκρυψη Luffy για αυτή την οθόνη"
           data-testid="luffy-dismiss-btn"
-          className="absolute right-2 top-3 z-10 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 border-[var(--ink-border)]/60 bg-[var(--surface-card)]/95 text-[var(--ink-primary)] shadow-[0_2px_0_var(--shadow-hard)] transition-transform after:absolute after:-inset-1.5 after:content-[''] hover:scale-105 active:scale-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--btn-primary-bg)]"
+          className="absolute right-1.5 top-2 z-10 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-2 border-[var(--ink-border)]/60 bg-[var(--surface-card)]/95 text-[var(--ink-primary)] shadow-[0_2px_0_var(--shadow-hard)] transition-transform after:absolute after:-inset-2 after:content-[''] hover:scale-105 active:scale-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--btn-primary-bg)]"
         >
           <X className="h-4 w-4 stroke-[2.75]" aria-hidden="true" />
         </button>

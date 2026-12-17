@@ -117,22 +117,6 @@ export async function POST(req: Request) {
       );
     }
 
-    if (validPush) {
-      const nowIso = new Date().toISOString();
-      for (const other of state.profiles) {
-        const otherSubs = sanitizePushSubscriptionsList(other.push_subscriptions);
-        const filtered = removePushSubscriptionsByEndpoint(otherSubs, [
-          validPush.endpoint,
-        ]);
-        if (filtered.length !== otherSubs.length) {
-          await supabase
-            .from("profiles")
-            .update({ push_subscriptions: filtered, updated_at: nowIso })
-            .eq("id", other.id);
-        }
-      }
-    }
-
     const pinHash = hashPin(pin);
     const isOwner = state.profiles.length === 0;
 
@@ -154,6 +138,23 @@ export async function POST(req: Request) {
         { error: "Δεν ήταν δυνατή η δημιουργία του προφίλ." },
         { status: 500 }
       );
+    }
+
+    if (validPush) {
+      const nowIso = new Date().toISOString();
+      for (const other of state.profiles) {
+        if (other.id === inserted.id) continue;
+        const otherSubs = sanitizePushSubscriptionsList(other.push_subscriptions);
+        const filtered = removePushSubscriptionsByEndpoint(otherSubs, [
+          validPush.endpoint,
+        ]);
+        if (filtered.length !== otherSubs.length) {
+          await supabase
+            .from("profiles")
+            .update({ push_subscriptions: filtered, updated_at: nowIso })
+            .eq("id", other.id);
+        }
+      }
     }
 
     if (isOwner) {

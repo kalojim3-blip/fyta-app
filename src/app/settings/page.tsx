@@ -72,10 +72,17 @@ interface NotificationStatusResponse {
   pushConfigured: boolean;
   vapidPublicKey: string;
   pushSubscriptionCount: number;
+  endpointRegistered?: boolean;
   reminderHour?: number;
   weatherCity?: WeatherCity;
   lastReminderSentDate: string | null;
   schemaReady: boolean;
+}
+
+function isEmailValidFormat(email: string): boolean {
+  const clean = email.trim();
+  if (!clean) return true;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean);
 }
 
 interface ProfilesListResponse {
@@ -180,12 +187,14 @@ export default function SettingsPage() {
   const [savingPin, setSavingPin] = useState(false);
   const [pinMessage, setPinMessage] = useState<string | null>(null);
   const [pinError, setPinError] = useState<string | null>(null);
+  const [locking, setLocking] = useState(false);
 
   const loadProfiles = useCallback(async () => {
     try {
       const res = await fetch("/api/profiles", { cache: "no-store" });
       if (!res.ok) return;
-      const data = (await res.json()) as ProfilesListResponse;
+      const data = (await res.json().catch(() => null)) as ProfilesListResponse | null;
+      if (!data) return;
       setProfilesSchemaReady(Boolean(data.schemaReady));
       setProfilesList(Array.isArray(data.profiles) ? data.profiles : []);
       if (data.currentProfile) {
@@ -205,23 +214,8 @@ export default function SettingsPage() {
 
   const loadNotificationState = useCallback(async () => {
     setNotifLoading(true);
-    try {
-      const res = await fetch("/api/notifications/status", { cache: "no-store" });
-      if (res.ok) {
-        const data = (await res.json()) as NotificationStatusResponse;
-        setNotifStatus(data);
-        if (typeof data.reminderHour === "number") {
-          setReminderHour(resolveReminderHour(data.reminderHour));
-        }
-        if (data.weatherCity) {
-          setWeatherCity(resolveWeatherCity(data.weatherCity));
-        }
-      }
-    } catch {
-      // Αγνοούμε σιωπηλά αν αποτύχει προσωρινά
-    } finally {
-      setNotifLoading(false);
-    }
+    let currentEndpoint = "";
+    let hasBrowserSubscription = false;
 
     if (
       typeof window !== "undefined" &&
@@ -234,12 +228,43 @@ export default function SettingsPage() {
       try {
         const reg = await navigator.serviceWorker.ready;
         const sub = await reg.pushManager.getSubscription();
-        setDeviceSubscribed(Boolean(sub));
+        if (sub) {
+          hasBrowserSubscription = true;
+          currentEndpoint = sub.endpoint;
+        }
       } catch {
-        setDeviceSubscribed(false);
+        hasBrowserSubscription = false;
       }
     } else {
       setPushSupported(false);
+    }
+
+    try {
+      const statusUrl = currentEndpoint
+        ? `/api/notifications/status?endpoint=${encodeURIComponent(currentEndpoint)}`
+        : "/api/notifications/status";
+      const res = await fetch(statusUrl, { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json().catch(() => null)) as NotificationStatusResponse | null;
+        if (data) {
+          setNotifStatus(data);
+          if (typeof data.reminderHour === "number") {
+            setReminderHour(resolveReminderHour(data.reminderHour));
+          }
+          if (data.weatherCity) {
+            setWeatherCity(resolveWeatherCity(data.weatherCity));
+          }
+          setDeviceSubscribed(
+            Boolean(hasBrowserSubscription && data.endpointRegistered)
+          );
+          return;
+        }
+      }
+      setDeviceSubscribed(false);
+    } catch {
+      setDeviceSubscribed(false);
+    } finally {
+      setNotifLoading(false);
     }
   }, []);
 
@@ -250,6 +275,7 @@ export default function SettingsPage() {
 
   const handleSelectTheme = async (nextTheme: ProfileAvatarColor) => {
     if (!activeProfile) return;
+    const prevColor = resolveProfileTheme(activeProfile.avatar_color);
     const opt = getThemeOption(nextTheme);
     setProfileMsg(null);
     setProfileErr(null);
@@ -271,6 +297,8 @@ export default function SettingsPage() {
         error?: string;
       };
       if (!res.ok || !data.profile) {
+        setProfileColor(prevColor);
+        setTheme(prevColor);
         setProfileErr(data.error || "Δεν ήταν δυνατή η αποθήκευση του θέματος.");
         return;
       }
@@ -282,6 +310,8 @@ export default function SettingsPage() {
       setProfileMsg(`Το θέμα «${opt.label}» ενεργοποιήθηκε!`);
       await refreshAuth();
     } catch {
+      setProfileColor(prevColor);
+      setTheme(prevColor);
       setProfileErr("Πρόβλημα σύνδεσης κατά την αποθήκευση του θέματος.");
     } finally {
       setSavingTheme(false);
@@ -290,6 +320,7 @@ export default function SettingsPage() {
 
   const handleSelectAvatar = async (nextAvatar: ProfileAvatarIcon) => {
     if (!activeProfile) return;
+    const prevAvatar = resolveProfileAvatar(activeProfile.avatar_icon);
     const opt = PROFILE_AVATAR_ICON_OPTIONS.find((a) => a.value === nextAvatar);
     setProfileMsg(null);
     setProfileErr(null);
@@ -307,6 +338,7 @@ export default function SettingsPage() {
         error?: string;
       };
       if (!res.ok || !data.profile) {
+        setProfileAvatar(prevAvatar);
         setProfileErr(data.error || "Δεν ήταν δυνατή η αποθήκευση του avatar.");
         return;
       }
@@ -318,6 +350,7 @@ export default function SettingsPage() {
       setProfileMsg(`Το avatar «${opt?.label ?? nextAvatar}» αποθηκεύτηκε!`);
       await refreshAuth();
     } catch {
+      setProfileAvatar(prevAvatar);
       setProfileErr("Πρόβλημα σύνδεσης κατά την αποθήκευση του avatar.");
     } finally {
       setSavingAvatar(false);
@@ -332,6 +365,10 @@ export default function SettingsPage() {
 
     if (!profileName.trim()) {
       setProfileErr("Γράψτε ένα όνομα για το προφίλ σας.");
+      return;
+    }
+    if (!isEmailValidFormat(profileEmail)) {
+      setProfileErr("Γράψτε ένα έγκυρο email ή αφήστε το πεδίο κενό.");
       return;
     }
 
@@ -374,6 +411,10 @@ export default function SettingsPage() {
 
     if (!newName.trim()) {
       setManageErr("Γράψτε όνομα για το νέο προφίλ.");
+      return;
+    }
+    if (!isEmailValidFormat(newEmail)) {
+      setManageErr("Γράψτε ένα έγκυρο email ή αφήστε το πεδίο κενό.");
       return;
     }
     if (!/^\d{4}$/.test(newProfilePin)) {
@@ -482,6 +523,9 @@ export default function SettingsPage() {
 
   const handleChangeReminderHour = async (nextHour: number) => {
     const safeHour = resolveReminderHour(nextHour);
+    const prevHour = activeProfile
+      ? resolveReminderHour(activeProfile.reminder_hour)
+      : reminderHour;
     setReminderHour(safeHour);
     if (!activeProfile) return;
 
@@ -500,6 +544,7 @@ export default function SettingsPage() {
         error?: string;
       };
       if (!res.ok || !data.profile) {
+        setReminderHour(prevHour);
         setNotifError(data.error || "Δεν ήταν δυνατή η αποθήκευση της ώρας ειδοποίησης.");
         return;
       }
@@ -513,6 +558,7 @@ export default function SettingsPage() {
       );
       await refreshAuth();
     } catch {
+      setReminderHour(prevHour);
       setNotifError("Πρόβλημα σύνδεσης κατά την αποθήκευση της ώρας.");
     } finally {
       setSavingReminderHour(false);
@@ -521,6 +567,9 @@ export default function SettingsPage() {
 
   const handleChangeWeatherCity = async (nextCity: WeatherCity) => {
     const safeCity = resolveWeatherCity(nextCity);
+    const prevCity = activeProfile
+      ? resolveWeatherCity(activeProfile.weather_city)
+      : weatherCity;
     const cityLabel = getWeatherCityOption(safeCity).label;
     setWeatherCity(safeCity);
     if (!activeProfile) return;
@@ -540,6 +589,7 @@ export default function SettingsPage() {
         error?: string;
       };
       if (!res.ok || !data.profile) {
+        setWeatherCity(prevCity);
         setNotifError(
           data.error || "Δεν ήταν δυνατή η αποθήκευση της πόλης καιρού."
         );
@@ -561,6 +611,7 @@ export default function SettingsPage() {
       setNotifMessage(`Η πόλη για ειδοποιήσεις καιρού ορίστηκε σε «${cityLabel}»!`);
       await refreshAuth();
     } catch {
+      setWeatherCity(prevCity);
       setNotifError("Πρόβλημα σύνδεσης κατά την αποθήκευση της πόλης καιρού.");
     } finally {
       setSavingWeatherCity(false);
@@ -637,18 +688,22 @@ export default function SettingsPage() {
         const subscription = await registration.pushManager.getSubscription();
         if (subscription) {
           endpoint = subscription.endpoint;
-          await subscription.unsubscribe();
         }
       }
 
-      await fetch("/api/notifications/subscribe", {
+      const res = await fetch("/api/notifications/subscribe", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ endpoint }),
+        body: JSON.stringify(endpoint ? { endpoint } : { all: true }),
       });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setNotifError(data.error || "Δεν ήταν δυνατή η απενεργοποίηση ειδοποιήσεων.");
+        return;
+      }
 
       setDeviceSubscribed(false);
-      setNotifMessage("Οι ειδοποιήσεις οθόνης απενεργοποιήθηκαν για αυτή τη συσκευή.");
+      setNotifMessage("Οι ειδοποιήσεις οθόνης απενεργοποιήθηκαν για αυτό το προφίλ.");
       await loadNotificationState();
     } catch {
       setNotifError("Δεν ήταν δυνατή η απενεργοποίηση ειδοποιήσεων.");
@@ -714,7 +769,7 @@ export default function SettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ currentPin, newPin }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         setPinError(data.error || "Δεν ήταν δυνατή η αλλαγή του PIN.");
         return;
@@ -780,7 +835,7 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          <form onSubmit={handleSaveMyProfile} className="space-y-3.5">
+          <form noValidate onSubmit={handleSaveMyProfile} className="space-y-3.5">
             {/* Επιλογέας Avatar */}
             <div>
               <span className="font-display block text-xs font-extrabold text-[var(--ink-primary)]">
@@ -942,7 +997,7 @@ export default function SettingsPage() {
               </p>
             )}
             {profileMsg && (
-              <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--btn-primary-bg)]">
+              <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--accent-text)]">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
                 <span>{profileMsg}</span>
               </p>
@@ -1023,7 +1078,7 @@ export default function SettingsPage() {
               </div>
             </div>
             {soundTestLabel && (
-              <p className="text-[11px] font-bold text-[var(--btn-primary-bg)]">
+              <p className="text-[11px] font-bold text-[var(--accent-text)]">
                 Ήχος δοκιμής: {soundTestLabel}
               </p>
             )}
@@ -1212,7 +1267,7 @@ export default function SettingsPage() {
             κάποιο δικό σας φυτό χρειάζεται έλεγχο.
           </p>
           {notifStatus?.lastReminderSentDate && (
-            <p className="text-[11px] font-bold text-[var(--btn-primary-bg)]">
+            <p className="text-[11px] font-bold text-[var(--accent-text)]">
               Τελευταίος έλεγχος: {formatGreekDate(notifStatus.lastReminderSentDate)}
             </p>
           )}
@@ -1285,7 +1340,7 @@ export default function SettingsPage() {
           <p className="text-xs font-bold text-[var(--accent-warm-text)]">{notifError}</p>
         )}
         {notifMessage && (
-          <p className="flex items-start gap-1.5 text-xs font-bold text-[var(--btn-primary-bg)]">
+          <p className="flex items-start gap-1.5 text-xs font-bold text-[var(--accent-text)]">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{notifMessage}</span>
           </p>
@@ -1325,6 +1380,7 @@ export default function SettingsPage() {
 
           {showAddProfile && profilesList.length < maxProfiles && (
             <form
+              noValidate
               onSubmit={handleCreateProfile}
               className="ghibli-soft-box space-y-2.5 p-3.5"
             >
@@ -1568,7 +1624,7 @@ export default function SettingsPage() {
             </p>
           )}
           {manageMsg && (
-            <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--btn-primary-bg)]">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--accent-text)]">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span>{manageMsg}</span>
             </p>
@@ -1585,7 +1641,7 @@ export default function SettingsPage() {
           </h2>
         </div>
 
-        <form onSubmit={handleChangePin} className="space-y-3">
+        <form noValidate onSubmit={handleChangePin} className="space-y-3">
           <div>
             <label
               htmlFor="current-pin"
@@ -1650,7 +1706,7 @@ export default function SettingsPage() {
             <p className="text-xs font-bold text-[var(--accent-warm-text)]">{pinError}</p>
           )}
           {pinMessage && (
-            <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--btn-primary-bg)]">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-[var(--accent-text)]">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span>{pinMessage}</span>
             </p>
@@ -1677,11 +1733,20 @@ export default function SettingsPage() {
         </p>
         <button
           type="button"
-          onClick={() => void lockApp()}
-          className="ghibli-btn-secondary mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl text-sm font-extrabold"
+          disabled={locking}
+          onClick={async () => {
+            if (locking) return;
+            setLocking(true);
+            try {
+              await lockApp();
+            } finally {
+              setLocking(false);
+            }
+          }}
+          className="ghibli-btn-secondary mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl text-sm font-extrabold disabled:opacity-60"
         >
           <Lock className="h-4 w-4" />
-          Αλλαγή προφίλ / Κλείδωμα
+          {locking ? "Κλείδωμα..." : "Αλλαγή προφίλ / Κλείδωμα"}
         </button>
       </section>
 

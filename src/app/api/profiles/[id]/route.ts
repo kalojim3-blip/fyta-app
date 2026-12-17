@@ -29,34 +29,33 @@ export async function PATCH(req: Request, context: RouteContext) {
     );
   }
 
-  const supabase = getSupabaseAdmin();
-  const auth = await resolveAuthenticatedProfile(supabase);
-
-  if (!auth.authenticated) {
-    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
-  }
-
-  if (!auth.schemaReady || !auth.profile) {
-    return NextResponse.json(
-      { error: "Χρειάζεται η ενημέρωση βάσης στη Supabase." },
-      { status: 503 }
-    );
-  }
-
-  const { id } = await context.params;
-  const target = auth.profiles.find((p) => p.id === id);
-  if (!target) {
-    return NextResponse.json({ error: "Το προφίλ δεν βρέθηκε." }, { status: 404 });
-  }
-
-  if (target.id !== auth.profile.id && !auth.profile.is_owner) {
-    return NextResponse.json(
-      { error: "Μπορείτε να επεξεργαστείτε μόνο το δικό σας προφίλ." },
-      { status: 403 }
-    );
-  }
-
   try {
+    const supabase = getSupabaseAdmin();
+    const auth = await resolveAuthenticatedProfile(supabase);
+
+    if (!auth.authenticated) {
+      return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+    }
+
+    if (!auth.schemaReady || !auth.profile) {
+      return NextResponse.json(
+        { error: "Χρειάζεται η ενημέρωση βάσης στη Supabase." },
+        { status: 503 }
+      );
+    }
+
+    const { id } = await context.params;
+    const target = auth.profiles.find((p) => p.id === id);
+    if (!target) {
+      return NextResponse.json({ error: "Το προφίλ δεν βρέθηκε." }, { status: 404 });
+    }
+
+    if (target.id !== auth.profile.id && !auth.profile.is_owner) {
+      return NextResponse.json(
+        { error: "Μπορείτε να επεξεργαστείτε μόνο το δικό σας προφίλ." },
+        { status: 403 }
+      );
+    }
     const body = (await req.json().catch(() => ({}))) as {
       name?: string;
       email?: string;
@@ -188,68 +187,76 @@ export async function DELETE(_req: Request, context: RouteContext) {
     );
   }
 
-  const supabase = getSupabaseAdmin();
-  const auth = await resolveAuthenticatedProfile(supabase);
+  try {
+    const supabase = getSupabaseAdmin();
+    const auth = await resolveAuthenticatedProfile(supabase);
 
-  if (!auth.authenticated) {
-    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
-  }
+    if (!auth.authenticated) {
+      return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+    }
 
-  if (!auth.schemaReady || !auth.profile) {
-    return NextResponse.json(
-      { error: "Χρειάζεται η ενημέρωση βάσης στη Supabase." },
-      { status: 503 }
-    );
-  }
+    if (!auth.schemaReady || !auth.profile) {
+      return NextResponse.json(
+        { error: "Χρειάζεται η ενημέρωση βάσης στη Supabase." },
+        { status: 503 }
+      );
+    }
 
-  if (!auth.profile.is_owner) {
-    return NextResponse.json(
-      { error: "Μόνο το κύριο προφίλ μπορεί να διαγράψει άλλα προφίλ." },
-      { status: 403 }
-    );
-  }
+    if (!auth.profile.is_owner) {
+      return NextResponse.json(
+        { error: "Μόνο το κύριο προφίλ μπορεί να διαγράψει άλλα προφίλ." },
+        { status: 403 }
+      );
+    }
 
-  const { id } = await context.params;
-  const target = auth.profiles.find((p) => p.id === id);
-  if (!target) {
-    return NextResponse.json({ error: "Το προφίλ δεν βρέθηκε." }, { status: 404 });
-  }
+    const { id } = await context.params;
+    const target = auth.profiles.find((p) => p.id === id);
+    if (!target) {
+      return NextResponse.json({ error: "Το προφίλ δεν βρέθηκε." }, { status: 404 });
+    }
 
-  if (target.is_owner) {
-    return NextResponse.json(
-      { error: "Το κύριο προφίλ δεν μπορεί να διαγραφεί." },
-      { status: 400 }
-    );
-  }
+    if (target.is_owner) {
+      return NextResponse.json(
+        { error: "Το κύριο προφίλ δεν μπορεί να διαγραφεί." },
+        { status: 400 }
+      );
+    }
 
-  // Καθαρισμός φωτογραφιών φυτών από το Supabase Storage πριν τη διαγραφή
-  const { data: plantPhotos } = await supabase
-    .from("plants")
-    .select("photo_path")
-    .eq("profile_id", target.id);
+    // Συλλογή διαδρομών φωτογραφιών πριν τη διαγραφή στη βάση
+    const { data: plantPhotos } = await supabase
+      .from("plants")
+      .select("photo_path")
+      .eq("profile_id", target.id);
 
-  if (Array.isArray(plantPhotos)) {
-    await Promise.all(
-      plantPhotos.map((row) =>
-        deletePlantPhoto(
-          supabase,
-          typeof row.photo_path === "string" ? row.photo_path : null
+    const { error: deleteError } = await supabase
+      .from("profiles")
+      .delete()
+      .eq("id", target.id);
+
+    if (deleteError) {
+      return NextResponse.json(
+        { error: "Δεν ήταν δυνατή η διαγραφή του προφίλ." },
+        { status: 500 }
+      );
+    }
+
+    // Διαγραφή φωτογραφιών από το Storage μόνο αφού πετύχει η διαγραφή στη βάση
+    if (Array.isArray(plantPhotos)) {
+      await Promise.all(
+        plantPhotos.map((row) =>
+          deletePlantPhoto(
+            supabase,
+            typeof row.photo_path === "string" ? row.photo_path : null
+          )
         )
-      )
-    );
-  }
+      );
+    }
 
-  const { error: deleteError } = await supabase
-    .from("profiles")
-    .delete()
-    .eq("id", target.id);
-
-  if (deleteError) {
+    return NextResponse.json({ ok: true });
+  } catch {
     return NextResponse.json(
-      { error: "Δεν ήταν δυνατή η διαγραφή του προφίλ." },
+      { error: "Προσωρινό πρόβλημα σύνδεσης. Δοκιμάστε ξανά σε λίγο." },
       { status: 500 }
     );
   }
-
-  return NextResponse.json({ ok: true });
 }

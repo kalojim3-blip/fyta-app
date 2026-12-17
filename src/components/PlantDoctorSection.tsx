@@ -25,6 +25,7 @@ import { PlantDiagnosis, PlantWithMeta } from "@/lib/types";
 interface PlantDoctorSectionProps {
   plant: PlantWithMeta;
   disabled?: boolean;
+  onBusyChange?: (busy: boolean) => void;
   onPlantUpdated: (updated: PlantWithMeta) => void;
   onNotify: (message: string) => void;
 }
@@ -32,6 +33,7 @@ interface PlantDoctorSectionProps {
 export function PlantDoctorSection({
   plant,
   disabled = false,
+  onBusyChange,
   onPlantUpdated,
   onNotify,
 }: PlantDoctorSectionProps) {
@@ -49,6 +51,16 @@ export function PlantDoctorSection({
   const [clearing, setClearing] = useState(false);
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [unclearNotice, setUnclearNotice] = useState<PlantDiagnosis | null>(null);
+
+  useEffect(() => {
+    onBusyChange?.(submitting || clearing);
+  }, [submitting, clearing, onBusyChange]);
+
+  useEffect(() => {
+    return () => {
+      onBusyChange?.(false);
+    };
+  }, [onBusyChange]);
 
   const savedDiagnosis = plant.care_profile?.lastDiagnosis ?? null;
 
@@ -101,8 +113,12 @@ export function PlantDoctorSection({
       previewUrlRef.current = nextUrl;
       setPhotoFile(compressed);
       setPhotoPreview(nextUrl);
-    } catch {
-      setInlineError("Δεν ήταν δυνατή η προετοιμασία της φωτογραφίας.");
+    } catch (err) {
+      setInlineError(
+        err instanceof Error
+          ? err.message
+          : "Δεν ήταν δυνατή η προετοιμασία της φωτογραφίας."
+      );
     } finally {
       setCompressing(false);
     }

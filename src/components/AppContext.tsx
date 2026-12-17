@@ -9,6 +9,8 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { useRouter } from "next/navigation";
+import { diffDays, getAthensToday } from "@/lib/dates";
 import {
   LUFFY_MUTED_KEY,
   LUFFY_VISIBLE_KEY,
@@ -37,6 +39,7 @@ import {
 interface AuthStatus {
   loading: boolean;
   configured: boolean;
+  connectionError?: boolean;
   schemaReady: boolean;
   hasPin: boolean;
   authenticated: boolean;
@@ -61,7 +64,33 @@ interface AppCachePayload {
 
 const APP_CACHE_KEY = "fyta_app_cache_v1";
 const APP_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const MEDIA_CACHE_NAME = "fyta-media-v1";
+const PHOTO_CACHE_NAME = "fyta-plant-photos-v1";
+const LEGACY_MEDIA_CACHE_NAME = "fyta-media-v1";
+
+function reconcilePlantsForToday(list: PlantWithMeta[]): PlantWithMeta[] {
+  const today = getAthensToday();
+  return list.map((plant) => {
+    const days = diffDays(today, plant.next_check_date);
+    return {
+      ...plant,
+      days_until_check: days,
+      is_due_today: days <= 0,
+      is_overdue: days < 0,
+    };
+  });
+}
+
+async function clearPhotoCaches(): Promise<void> {
+  if (typeof window === "undefined" || !("caches" in window)) return;
+  try {
+    await Promise.all([
+      window.caches.delete(PHOTO_CACHE_NAME),
+      window.caches.delete(LEGACY_MEDIA_CACHE_NAME),
+    ]);
+  } catch {
+    // Αγνοούμε σιωπηλά
+  }
+}
 
 function sortPlantsList(list: PlantWithMeta[]): PlantWithMeta[] {
   return [...list].sort((a, b) => {
@@ -128,6 +157,7 @@ export interface PwaInstallContextValue {
   isInstalled: boolean;
   canPromptInstall: boolean;
   isIos: boolean;
+  isIosInApp: boolean;
   isAndroid: boolean;
   isAndroidInApp: boolean;
   inAppName: InAppBrowserName;
@@ -209,12 +239,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     inAppName: null,
   });
 
+  const router = useRouter();
   const authRef = useRef(auth);
   authRef.current = auth;
   const plantsLoadedRef = useRef(plantsLoaded);
   plantsLoadedRef.current = plantsLoaded;
   const plantsRef = useRef(plants);
   plantsRef.current = plants;
+  const authEpochRef = useRef(0);
+  const lastSyncedDateRef = useRef(getAthensToday());
+  const lastSyncedAtRef = useRef(Date.now());
 
   const syncCacheSnapshot = useCallback(
     (nextAuth: AuthStatus, nextPlants: PlantWithMeta[]) => {
@@ -322,10 +356,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           : [...prev, plant];
         const sorted = sortPlantsList(updated);
         setDueCount(sorted.filter((p) => p.is_due_today).length);
-        syncCacheSnapshot(authRef.current, sorted);
+        if (plantsLoadedRef.current) {
+          syncCacheSnapshot(authRef.current, sorted);
+        }
         return sorted;
       });
-      setPlantsLoaded(true);
       setPlantsError(null);
     },
     [syncCacheSnapshot]
@@ -345,10 +380,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         const sorted = sortPlantsList(nextList);
         setDueCount(sorted.filter((p) => p.is_due_today).length);
-        syncCacheSnapshot(authRef.current, sorted);
+        if (plantsLoadedRef.current) {
+          syncCacheSnapshot(authRef.current, sorted);
+        }
         return sorted;
       });
-      setPlantsLoaded(true);
       setPlantsError(null);
     },
     [syncCacheSnapshot]
@@ -359,7 +395,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setPlants((prev) => {
         const filtered = prev.filter((p) => p.id !== plantId);
         setDueCount(filtered.filter((p) => p.is_due_today).length);
-        syncCacheSnapshot(authRef.current, filtered);
+        if (plantsLoadedRef.current) {
+          syncCacheSnapshot(authRef.current, filtered);
+        }
         return filtered;
       });
     },
@@ -368,6 +406,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const refreshPlants = useCallback(
     async (options?: { silent?: boolean }) => {
+      const epochAtStart = authEpochRef.current;
       const silent = options?.silent ?? plantsLoadedRef.current;
       if (!silent) {
         setPlantsLoading(true);
@@ -381,6 +420,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           error?: string;
         };
 
+        if (epochAtStart !== authEpochRef.current) {
+          return;
+        }
+
         if (!res.ok) {
           if (!plantsLoadedRef.current) {
             setPlantsError(data.error || "Δεν ήταν δυνατή η φόρτωση των φυτών.");
@@ -390,17 +433,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
         if (Array.isArray(data.plants)) {
           const sorted = sortPlantsList(data.plants);
+          plantsLoadedRef.current = true;
+          lastSyncedDateRef.current = getAthensToday();
+          lastSyncedAtRef.current = Date.now();
           setPlants(sorted);
           setPlantsLoaded(true);
           setDueCount(sorted.filter((p) => p.is_due_today).length);
           syncCacheSnapshot(authRef.current, sorted);
         }
       } catch {
+        if (epochAtStart !== authEpochRef.current) {
+          return;
+        }
         if (!plantsLoadedRef.current) {
           setPlantsError("Πρόβλημα σύνδεσης. Δοκιμάστε ξανά.");
         }
       } finally {
-        setPlantsLoading(false);
+        if (epochAtStart === authEpochRef.current) {
+          setPlantsLoading(false);
+        }
       }
     },
     [syncCacheSnapshot]
@@ -412,6 +463,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const refreshAuth = useCallback(
     async (options?: { withPlants?: boolean }) => {
+      const epochAtStart = authEpochRef.current;
       const shouldFetchPlants =
         options?.withPlants ?? !authRef.current.authenticated;
       try {
@@ -419,8 +471,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ? "/api/auth/status?withPlants=1"
           : "/api/auth/status";
         const res = await fetch(url, { cache: "no-store" });
-        const data = (await res.json()) as {
+        const data = (await res.json().catch(() => null)) as {
           configured?: boolean;
+          connectionError?: boolean;
           schemaReady?: boolean;
           hasPin?: boolean;
           authenticated?: boolean;
@@ -430,11 +483,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           profiles?: ProfileLoginOption[];
           currentProfile?: PublicProfile | null;
           plants?: PlantWithMeta[];
-        };
+        } | null;
+
+        if (epochAtStart !== authEpochRef.current) {
+          return;
+        }
+
+        if (!data || !res.ok || data.connectionError) {
+          if (authRef.current.authenticated && plantsLoadedRef.current) {
+            setAuth((prev) => ({ ...prev, loading: false, connectionError: false }));
+            return;
+          }
+          setAuth({
+            loading: false,
+            configured: data?.configured ?? true,
+            connectionError: true,
+            schemaReady: false,
+            hasPin: false,
+            authenticated: false,
+            maxProfiles: MAX_PROFILES,
+            pushConfigured: false,
+            vapidPublicKey: "",
+            profiles: [],
+            currentProfile: null,
+          });
+          return;
+        }
 
         const nextAuth: AuthStatus = {
           loading: false,
           configured: Boolean(data.configured),
+          connectionError: false,
           schemaReady: Boolean(data.schemaReady),
           hasPin: Boolean(data.hasPin),
           authenticated: Boolean(data.authenticated),
@@ -451,6 +530,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const profileSwitched =
           Boolean(prevProfileId && nextProfileId && prevProfileId !== nextProfileId);
 
+        authRef.current = nextAuth;
         setAuth(nextAuth);
 
         if (nextAuth.currentProfile) {
@@ -458,7 +538,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
 
         if (!nextAuth.authenticated) {
+          authEpochRef.current += 1;
           clearAppCache();
+          void clearPhotoCaches();
+          plantsLoadedRef.current = false;
           setPlants([]);
           setPlantsLoaded(false);
           setPlantsLoading(false);
@@ -467,8 +550,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return;
         }
 
+        if (profileSwitched) {
+          authEpochRef.current += 1;
+          clearAppCache();
+          void clearPhotoCaches();
+          plantsLoadedRef.current = false;
+          setPlants([]);
+          setPlantsLoaded(false);
+          setDueCount(0);
+        }
+
         if (Array.isArray(data.plants)) {
           const sorted = sortPlantsList(data.plants);
+          plantsLoadedRef.current = true;
+          lastSyncedDateRef.current = getAthensToday();
+          lastSyncedAtRef.current = Date.now();
           setPlants(sorted);
           setPlantsLoaded(true);
           setPlantsLoading(false);
@@ -481,14 +577,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           syncCacheSnapshot(nextAuth, plantsRef.current);
         }
       } catch {
+        if (epochAtStart !== authEpochRef.current) {
+          return;
+        }
         // Αν έχουμε ήδη έγκυρο cache στη μνήμη, δεν σβήνουμε την οθόνη σε προσωρινή διακοπή
         if (authRef.current.authenticated && plantsLoadedRef.current) {
-          setAuth((prev) => ({ ...prev, loading: false }));
+          setAuth((prev) => ({ ...prev, loading: false, connectionError: false }));
           return;
         }
         setAuth({
           loading: false,
-          configured: false,
+          configured: true,
+          connectionError: true,
           schemaReady: false,
           hasPin: false,
           authenticated: false,
@@ -504,14 +604,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const lockApp = useCallback(async () => {
+    authEpochRef.current += 1;
     clearAppCache();
-    if (typeof window !== "undefined" && "caches" in window) {
-      try {
-        await window.caches.delete(MEDIA_CACHE_NAME);
-      } catch {
-        // Αγνοούμε σιωπηλά
-      }
-    }
+    await clearPhotoCaches();
+    plantsLoadedRef.current = false;
     setPlants([]);
     setPlantsLoaded(false);
     setPlantsLoading(false);
@@ -519,7 +615,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setDueCount(0);
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
     await refreshAuth({ withPlants: false });
-  }, [refreshAuth]);
+    if (typeof window !== "undefined" && window.location.pathname !== "/") {
+      router.replace("/");
+    }
+  }, [refreshAuth, router]);
 
   useEffect(() => {
     try {
@@ -545,10 +644,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const cached = readAppCache();
     if (cached) {
-      const sorted = sortPlantsList(cached.plants);
+      const sorted = sortPlantsList(reconcilePlantsForToday(cached.plants));
       setAuth({
         loading: false,
         configured: true,
+        connectionError: false,
         schemaReady: true,
         hasPin: true,
         authenticated: true,
@@ -560,6 +660,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
       setThemeState(resolveProfileTheme(cached.currentProfile.avatar_color));
       setPlants(sorted);
+      plantsLoadedRef.current = true;
       setPlantsLoaded(true);
       setPlantsLoading(false);
       setDueCount(sorted.filter((p) => p.is_due_today).length);
@@ -567,6 +668,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     void refreshAuth({ withPlants: true });
   }, [refreshAuth]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const handleResumeOrDayChange = () => {
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "hidden"
+      ) {
+        return;
+      }
+      if (!authRef.current.authenticated) return;
+
+      const todayNow = getAthensToday();
+      const dayChanged = todayNow !== lastSyncedDateRef.current;
+      const staleByAge = Date.now() - lastSyncedAtRef.current > 30 * 60 * 1000;
+
+      if (dayChanged) {
+        lastSyncedDateRef.current = todayNow;
+        setPlants((prev) => {
+          const reconciled = sortPlantsList(reconcilePlantsForToday(prev));
+          setDueCount(reconciled.filter((p) => p.is_due_today).length);
+          return reconciled;
+        });
+      }
+
+      if (dayChanged || staleByAge) {
+        void refreshPlants({ silent: true });
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleResumeOrDayChange);
+    window.addEventListener("focus", handleResumeOrDayChange);
+    return () => {
+      document.removeEventListener("visibilitychange", handleResumeOrDayChange);
+      window.removeEventListener("focus", handleResumeOrDayChange);
+    };
+  }, [refreshPlants]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -674,6 +813,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       isInstalled,
       canPromptInstall,
       isIos: browserEnv.isIos,
+      isIosInApp: browserEnv.isIos && browserEnv.isInApp,
       isAndroid: browserEnv.isAndroid,
       isAndroidInApp: browserEnv.isAndroidInApp,
       inAppName: browserEnv.inAppName,
@@ -684,6 +824,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       isInstalled,
       canPromptInstall,
       browserEnv.isIos,
+      browserEnv.isInApp,
       browserEnv.isAndroid,
       browserEnv.isAndroidInApp,
       browserEnv.inAppName,

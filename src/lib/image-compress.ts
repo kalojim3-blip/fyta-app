@@ -27,20 +27,30 @@ function renderToJpegBlob(
   });
 }
 
+const UNSUPPORTED_IMAGE_ERROR =
+  "Η φωτογραφία δεν υποστηρίζεται (π.χ. μορφή HEIC ή κατεστραμμένο αρχείο). Δοκιμάστε εικόνα JPG, PNG ή WebP.";
+
 /**
  * Συμπιέζει και μικραίνει μια φωτογραφία στον περιηγητή ώστε να μένει
  * γύρω στα 150–200 KB για γρήγορο ανέβασμα και εξοικονόμηση χώρου.
  */
 export async function compressImageFile(file: File): Promise<File> {
   if (typeof window === "undefined") return file;
-  if (!file.type.startsWith("image/")) return file;
+  if (!file.type.startsWith("image/")) {
+    throw new Error(UNSUPPORTED_IMAGE_ERROR);
+  }
 
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const img = new Image();
     const objectUrl = URL.createObjectURL(file);
 
     img.onload = async () => {
       URL.revokeObjectURL(objectUrl);
+
+      if (!img.width || !img.height) {
+        reject(new Error(UNSUPPORTED_IMAGE_ERROR));
+        return;
+      }
 
       const safeName = file.name.replace(/\.[^.]+$/, "") || "plant";
       const attempts: ReadonlyArray<{ maxDim: number; quality: number }> = [
@@ -70,13 +80,13 @@ export async function compressImageFile(file: File): Promise<File> {
       if (bestBlob) {
         resolve(new File([bestBlob], `${safeName}.jpg`, { type: "image/jpeg" }));
       } else {
-        resolve(file);
+        reject(new Error(UNSUPPORTED_IMAGE_ERROR));
       }
     };
 
     img.onerror = () => {
       URL.revokeObjectURL(objectUrl);
-      resolve(file);
+      reject(new Error(UNSUPPORTED_IMAGE_ERROR));
     };
 
     img.src = objectUrl;

@@ -1,6 +1,8 @@
-const CACHE_NAME = "fyta-shell-v4";
-const MEDIA_CACHE = "fyta-media-v1";
-const MAX_MEDIA_ENTRIES = 80;
+const CACHE_NAME = "fyta-shell-v5";
+const RIG_CACHE = "fyta-rig-v1";
+const PHOTO_CACHE = "fyta-plant-photos-v1";
+const MAX_RIG_ENTRIES = 60;
+const MAX_PHOTO_ENTRIES = 80;
 const STATIC_ASSETS = ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -14,13 +16,14 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
+  const keepCaches = new Set([CACHE_NAME, RIG_CACHE, PHOTO_CACHE]);
   event.waitUntil(
     caches
       .keys()
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== CACHE_NAME && key !== MEDIA_CACHE)
+            .filter((key) => !keepCaches.has(key))
             .map((key) => caches.delete(key))
         )
       )
@@ -28,14 +31,14 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-async function putInMediaCache(request, response) {
+async function putInBoundedCache(cacheName, maxEntries, request, response) {
   if (!response || !response.ok || response.status !== 200) return;
   try {
-    const cache = await caches.open(MEDIA_CACHE);
+    const cache = await caches.open(cacheName);
     await cache.put(request, response);
     const keys = await cache.keys();
-    if (keys.length > MAX_MEDIA_ENTRIES) {
-      const excess = keys.length - MAX_MEDIA_ENTRIES;
+    if (keys.length > maxEntries) {
+      const excess = keys.length - maxEntries;
       await Promise.all(keys.slice(0, excess).map((k) => cache.delete(k)));
     }
   } catch {
@@ -50,19 +53,28 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (
-    url.pathname === "/api/plants/photo" ||
-    (url.pathname.startsWith("/luffy/rig/") && url.pathname.endsWith(".webp"))
-  ) {
+  const isPhotoRequest = url.pathname === "/api/plants/photo";
+  const isRigRequest =
+    url.pathname.startsWith("/luffy/rig/") && url.pathname.endsWith(".webp");
+
+  if (isPhotoRequest || isRigRequest) {
+    const cacheName = isPhotoRequest ? PHOTO_CACHE : RIG_CACHE;
+    const maxEntries = isPhotoRequest ? MAX_PHOTO_ENTRIES : MAX_RIG_ENTRIES;
     event.respondWith(
-      caches.open(MEDIA_CACHE).then(async (cache) => {
+      caches.open(cacheName).then(async (cache) => {
         const cached = await cache.match(request);
         if (cached) return cached;
-        const networkRes = await fetch(request);
-        if (networkRes.ok && networkRes.status === 200) {
-          event.waitUntil(putInMediaCache(request, networkRes.clone()));
+        try {
+          const networkRes = await fetch(request);
+          if (networkRes.ok && networkRes.status === 200) {
+            event.waitUntil(
+              putInBoundedCache(cacheName, maxEntries, request, networkRes.clone())
+            );
+          }
+          return networkRes;
+        } catch {
+          return new Response("", { status: 503 });
         }
-        return networkRes;
       })
     );
     return;
@@ -125,7 +137,15 @@ self.addEventListener("notificationclick", (event) => {
     event.notification.data && typeof event.notification.data.url === "string"
       ? event.notification.data.url
       : "/";
-  const targetUrl = new URL(targetPath, self.location.origin).href;
+  let targetUrl = `${self.location.origin}/`;
+  try {
+    const parsed = new URL(targetPath, self.location.origin);
+    if (parsed.origin === self.location.origin) {
+      targetUrl = parsed.href;
+    }
+  } catch {
+    targetUrl = `${self.location.origin}/`;
+  }
 
   event.waitUntil(
     self.clients
@@ -134,9 +154,16 @@ self.addEventListener("notificationclick", (event) => {
         for (const client of clientList) {
           if (client.url.startsWith(self.location.origin) && "focus" in client) {
             if ("navigate" in client && client.url !== targetUrl) {
-              return client.navigate(targetUrl).then((navigated) =>
-                navigated ? navigated.focus() : client.focus()
-              );
+              return client
+                .navigate(targetUrl)
+                .then((navigated) =>
+                  navigated ? navigated.focus() : client.focus()
+                )
+                .catch(() =>
+                  self.clients.openWindow
+                    ? self.clients.openWindow(targetUrl)
+                    : undefined
+                );
             }
             return client.focus();
           }

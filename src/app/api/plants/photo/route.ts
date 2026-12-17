@@ -24,67 +24,74 @@ export async function GET(req: Request) {
     );
   }
 
-  const supabase = getSupabaseAdmin();
-  const auth = await resolveAuthenticatedProfile(supabase, {
-    includeAllProfiles: false,
-  });
+  try {
+    const supabase = getSupabaseAdmin();
+    const auth = await resolveAuthenticatedProfile(supabase, {
+      includeAllProfiles: false,
+    });
 
-  if (!auth.authenticated) {
-    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
-  }
+    if (!auth.authenticated) {
+      return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+    }
 
-  const { searchParams } = new URL(req.url);
-  const photoPath = searchParams.get("p")?.trim() ?? "";
+    const { searchParams } = new URL(req.url);
+    const photoPath = searchParams.get("p")?.trim() ?? "";
 
-  if (!isValidPlantPhotoPath(photoPath)) {
-    return NextResponse.json({ error: "Μη έγκυρη διαδρομή φωτογραφίας." }, { status: 400 });
-  }
+    if (!isValidPlantPhotoPath(photoPath)) {
+      return NextResponse.json({ error: "Μη έγκυρη διαδρομή φωτογραφίας." }, { status: 400 });
+    }
 
-  let ownershipQuery = supabase
-    .from("plants")
-    .select("id")
-    .eq("photo_path", photoPath)
-    .limit(1);
+    let ownershipQuery = supabase
+      .from("plants")
+      .select("id")
+      .eq("photo_path", photoPath)
+      .limit(1);
 
-  if (auth.schemaReady && auth.profile) {
-    ownershipQuery = ownershipQuery.eq("profile_id", auth.profile.id);
-  }
+    if (auth.schemaReady && auth.profile) {
+      ownershipQuery = ownershipQuery.eq("profile_id", auth.profile.id);
+    }
 
-  const { data: ownedPlant, error: ownershipError } =
-    await ownershipQuery.maybeSingle();
+    const { data: ownedPlant, error: ownershipError } =
+      await ownershipQuery.maybeSingle();
 
-  if (ownershipError || !ownedPlant) {
-    return NextResponse.json({ error: "Η φωτογραφία δεν βρέθηκε." }, { status: 404 });
-  }
+    if (ownershipError || !ownedPlant) {
+      return NextResponse.json({ error: "Η φωτογραφία δεν βρέθηκε." }, { status: 404 });
+    }
 
-  const etag = `"${photoPath}"`;
-  const ifNoneMatch = req.headers.get("if-none-match");
-  if (ifNoneMatch === etag) {
-    return new NextResponse(null, {
-      status: 304,
+    const etag = `"${photoPath}"`;
+    const ifNoneMatch = req.headers.get("if-none-match");
+    if (ifNoneMatch === etag) {
+      return new NextResponse(null, {
+        status: 304,
+        headers: {
+          ETag: etag,
+          "Cache-Control": "private, max-age=31536000, immutable",
+        },
+      });
+    }
+
+    const { data: fileBlob, error: downloadError } = await supabase.storage
+      .from(PHOTO_BUCKET)
+      .download(photoPath);
+
+    if (downloadError || !fileBlob) {
+      return NextResponse.json({ error: "Αδυναμία φόρτωσης φωτογραφίας." }, { status: 404 });
+    }
+
+    const buffer = await fileBlob.arrayBuffer();
+    return new NextResponse(buffer, {
+      status: 200,
       headers: {
-        ETag: etag,
+        "Content-Type": resolveMimeType(photoPath),
         "Cache-Control": "private, max-age=31536000, immutable",
+        ETag: etag,
+        "X-Content-Type-Options": "nosniff",
       },
     });
+  } catch {
+    return NextResponse.json(
+      { error: "Προσωρινό πρόβλημα σύνδεσης. Δοκιμάστε ξανά σε λίγο." },
+      { status: 500 }
+    );
   }
-
-  const { data: fileBlob, error: downloadError } = await supabase.storage
-    .from(PHOTO_BUCKET)
-    .download(photoPath);
-
-  if (downloadError || !fileBlob) {
-    return NextResponse.json({ error: "Αδυναμία φόρτωσης φωτογραφίας." }, { status: 404 });
-  }
-
-  const buffer = await fileBlob.arrayBuffer();
-  return new NextResponse(buffer, {
-    status: 200,
-    headers: {
-      "Content-Type": resolveMimeType(photoPath),
-      "Cache-Control": "private, max-age=31536000, immutable",
-      ETag: etag,
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
 }

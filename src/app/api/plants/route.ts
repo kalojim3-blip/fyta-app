@@ -20,22 +20,22 @@ export async function GET() {
     );
   }
 
-  const supabase = getSupabaseAdmin();
-  const auth = await resolveAuthenticatedProfile(supabase, {
-    includeAllProfiles: false,
-  });
-
-  if (!auth.authenticated) {
-    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
-  }
-
   try {
+    const supabase = getSupabaseAdmin();
+    const auth = await resolveAuthenticatedProfile(supabase, {
+      includeAllProfiles: false,
+    });
+
+    if (!auth.authenticated) {
+      return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+    }
+
     const profileId = auth.schemaReady && auth.profile ? auth.profile.id : null;
     const hydrated = await loadHydratedPlantsForProfile(supabase, profileId);
     return NextResponse.json({ plants: hydrated });
   } catch {
     return NextResponse.json(
-      { error: "Προέκυψε σφάλμα κατά τη φόρτωση των φυτών." },
+      { error: "Προσωρινό πρόβλημα σύνδεσης. Δοκιμάστε ξανά σε λίγο." },
       { status: 500 }
     );
   }
@@ -49,18 +49,18 @@ export async function POST(req: Request) {
     );
   }
 
-  const supabase = getSupabaseAdmin();
-  const auth = await resolveAuthenticatedProfile(supabase, {
-    includeAllProfiles: false,
-  });
-
-  if (!auth.authenticated) {
-    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
-  }
-
   let uploadedPhotoPath: string | null = null;
+  const supabase = getSupabaseAdmin();
 
   try {
+    const auth = await resolveAuthenticatedProfile(supabase, {
+      includeAllProfiles: false,
+    });
+
+    if (!auth.authenticated) {
+      return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+    }
+
     const parsed = await parseRequestPlantInput(req);
     if (!parsed.ok) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
@@ -122,8 +122,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ plant: hydrated }, { status: 201 });
   } catch (err) {
     await deletePlantPhoto(supabase, uploadedPhotoPath);
-    const message =
-      err instanceof Error ? err.message : "Προέκυψε σφάλμα κατά την προσθήκη φυτού.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("Failed to create plant:", err);
+    return NextResponse.json(
+      { error: "Προέκυψε σφάλμα κατά την προσθήκη του φυτού." },
+      { status: 500 }
+    );
   }
 }

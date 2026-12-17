@@ -316,8 +316,15 @@ export function buildVacationMessage(
     }
   }
 
-  if (plan.notNeededPlants.length > 0) {
-    const names = plan.notNeededPlants.map((p) => p.name).join(", ");
+  const beforeTripIds = new Set(
+    includeBeforeTrip ? plan.beforeTripItems.map((item) => item.plantId) : []
+  );
+  const filteredNotNeeded = plan.notNeededPlants.filter(
+    (p) => !beforeTripIds.has(p.id)
+  );
+
+  if (filteredNotNeeded.length > 0) {
+    const names = filteredNotNeeded.map((p) => p.name).join(", ");
     lines.push("", `🌵 Δεν χρειάζονται πότισμα όσο λείπω: ${names}.`);
   }
 
@@ -332,6 +339,8 @@ export function buildVacationMessage(
   return lines.join("\n");
 }
 
+const MAX_MAILTO_URL_LENGTH = 1800;
+
 /**
  * Χτίζει mailto URL για άμεσο άνοιγμα προγράμματος email με έτοιμο θέμα και οδηγίες.
  */
@@ -339,7 +348,33 @@ export function buildVacationMailtoUrl(plan: VacationPlan, message: string): str
   const subject = `Οδηγός ποτίσματος φυτών (${formatGreekShortDate(
     plan.departureDate
   )} – ${formatGreekShortDate(plan.returnDate)})`;
-  return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(
-    message
-  )}`;
+  const encodedSubject = encodeURIComponent(subject);
+  const prefix = `mailto:?subject=${encodedSubject}&body=`;
+  const encodedFull = `${prefix}${encodeURIComponent(message)}`;
+
+  if (encodedFull.length <= MAX_MAILTO_URL_LENGTH) {
+    return encodedFull;
+  }
+
+  const notice =
+    "\n\n...\n(Το πλήρες μήνυμα αντιγράφηκε στο πρόχειρο — κάντε Επικόλληση για όλο τον οδηγό.)";
+  const budget = Math.max(200, MAX_MAILTO_URL_LENGTH - prefix.length);
+  const lines = message.split("\n");
+  let acc = "";
+
+  for (const line of lines) {
+    const candidate = acc ? `${acc}\n${line}` : line;
+    if (encodeURIComponent(candidate + notice).length > budget) {
+      break;
+    }
+    acc = candidate;
+  }
+
+  if (!acc) {
+    const fallbackNote =
+      "Ο οδηγός ποτίσματος φυτών αντιγράφηκε στο πρόχειρο — κάντε Επικόλληση εδώ.";
+    return `${prefix}${encodeURIComponent(fallbackNote)}`;
+  }
+
+  return `${prefix}${encodeURIComponent(acc + notice)}`;
 }

@@ -16,9 +16,6 @@ function getAudioContext(): AudioContext | null {
   if (!sharedAudioCtx || sharedAudioCtx.state === "closed") {
     sharedAudioCtx = new AudioCtx();
   }
-  if (sharedAudioCtx.state === "suspended") {
-    void sharedAudioCtx.resume().catch(() => undefined);
-  }
   return sharedAudioCtx;
 }
 
@@ -390,32 +387,51 @@ export function playLuffySound(
     const ctx = getAudioContext();
     if (!ctx) return false;
 
-    duckThemeMusic(2600);
-    const now = ctx.currentTime + 0.01;
-    const master = ctx.createGain();
-    master.gain.setValueAtTime(0.32, now);
-    master.connect(ctx.destination);
+    const trigger = () => {
+      try {
+        duckThemeMusic(2600);
+        const now = ctx.currentTime + 0.01;
+        const master = ctx.createGain();
+        master.gain.setValueAtTime(0.32, now);
+        master.connect(ctx.destination);
 
-    switch (type) {
-      case "sniff":
-        playSniffSound(ctx, master, now);
-        break;
-      case "lick":
-        playLickSound(ctx, master, now);
-        break;
-      case "scratch":
-        playScratchSound(ctx, master, now);
-        break;
-      case "fart":
-        playFartSound(ctx, master, now);
-        break;
-      case "poop":
-        playPoopSound(ctx, master, now);
-        break;
-      case "bark":
-        playBarkSound(ctx, master, now);
-        break;
+        switch (type) {
+          case "sniff":
+            playSniffSound(ctx, master, now);
+            break;
+          case "lick":
+            playLickSound(ctx, master, now);
+            break;
+          case "scratch":
+            playScratchSound(ctx, master, now);
+            break;
+          case "fart":
+            playFartSound(ctx, master, now);
+            break;
+          case "poop":
+            playPoopSound(ctx, master, now);
+            break;
+          case "bark":
+            playBarkSound(ctx, master, now);
+            break;
+        }
+      } catch {
+        // Αγνοούμε σφάλματα Web Audio
+      }
+    };
+
+    const state = ctx.state as string;
+    if (state === "suspended" || state === "interrupted") {
+      void ctx
+        .resume()
+        .then(() => {
+          trigger();
+        })
+        .catch(() => undefined);
+      return true;
     }
+
+    trigger();
     return true;
   } catch {
     return false;

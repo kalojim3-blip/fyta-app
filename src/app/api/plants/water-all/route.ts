@@ -14,16 +14,17 @@ export async function POST(req: Request) {
     );
   }
 
-  const supabase = getSupabaseAdmin();
-  const auth = await resolveAuthenticatedProfile(supabase, {
-    includeAllProfiles: false,
-  });
+  try {
+    const supabase = getSupabaseAdmin();
+    const auth = await resolveAuthenticatedProfile(supabase, {
+      includeAllProfiles: false,
+    });
 
-  if (!auth.authenticated) {
-    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
-  }
+    if (!auth.authenticated) {
+      return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+    }
 
-  const body = (await req.json().catch(() => ({}))) as {
+    const body = (await req.json().catch(() => ({}))) as {
     plantIds?: unknown;
   };
 
@@ -155,13 +156,19 @@ export async function POST(req: Request) {
   }
 
   const count = hydratedPlants.length;
-  return NextResponse.json({
-    plants: hydratedPlants,
-    undoSnapshots,
-    count,
-    message:
-      count === 1
-        ? "Καταγράφηκε το πότισμα για 1 φυτό!"
-        : `Καταγράφηκε πότισμα για ${count} φυτά!`,
-  });
+    return NextResponse.json({
+      plants: hydratedPlants,
+      undoSnapshots,
+      count,
+      message:
+        count === 1
+          ? "Καταγράφηκε το πότισμα για 1 φυτό!"
+          : `Καταγράφηκε πότισμα για ${count} φυτά!`,
+    });
+  } catch {
+    return NextResponse.json(
+      { error: "Προσωρινό πρόβλημα σύνδεσης. Δοκιμάστε ξανά σε λίγο." },
+      { status: 500 }
+    );
+  }
 }

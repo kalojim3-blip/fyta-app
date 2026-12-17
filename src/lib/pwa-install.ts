@@ -36,6 +36,7 @@ export type InstallCardMode =
   | "installed"
   | "native_prompt"
   | "android_in_app"
+  | "ios_in_app"
   | "ios_guide"
   | "manual_hint";
 
@@ -150,10 +151,12 @@ export function resolveInstallCardMode(params: {
   hasNativePrompt: boolean;
   isIos: boolean;
   isAndroidInApp: boolean;
+  isIosInApp?: boolean;
 }): InstallCardMode {
   if (params.isInstalled) return "installed";
   if (params.hasNativePrompt) return "native_prompt";
   if (params.isAndroidInApp) return "android_in_app";
+  if (params.isIos && params.isIosInApp) return "ios_in_app";
   if (params.isIos) return "ios_guide";
   return "manual_hint";
 }

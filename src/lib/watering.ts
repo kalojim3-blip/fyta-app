@@ -274,7 +274,8 @@ function formatTablespoonsHint(ml: number): string {
  * προσθέτοντας κουταλιές της σούπας σε παρένθεση για μικρές δόσεις (έως 90 ml).
  */
 export function formatWaterAmount(ml: number): string {
-  const safeMl = Math.max(15, Math.round(ml));
+  const numericMl = typeof ml === "number" && Number.isFinite(ml) ? ml : 15;
+  const safeMl = Math.max(15, Math.round(numericMl));
   const rawCups = safeMl / 250;
   const tbspHint = formatTablespoonsHint(safeMl);
 
@@ -306,6 +307,9 @@ export function formatWaterAmount(ml: number): string {
 }
 
 export function clampIntervalAdjustment(days: number): number {
+  if (typeof days !== "number" || !Number.isFinite(days)) {
+    return 0;
+  }
   return Math.max(-3, Math.min(14, Math.round(days)));
 }
 
@@ -517,6 +521,36 @@ export function mergeDiagnosisIntoCareProfile(
     ...base,
     lastDiagnosis: diagnosis,
   };
+}
+
+function stableCareWateringSignature(
+  profile: PlantCareProfile | null | undefined
+): string {
+  const sanitized = sanitizeCareProfile(profile);
+  if (!sanitized) return "null";
+  return JSON.stringify({
+    speciesProfile: sanitized.speciesProfile,
+    recognizedSpecies: sanitized.recognizedSpecies ?? null,
+    baseFrequencyDays: sanitized.baseFrequencyDays,
+    waterFactor: sanitized.waterFactor,
+    checkDepthMinCm: sanitized.checkDepthMinCm,
+    checkDepthMaxCm: sanitized.checkDepthMaxCm,
+    seasonalDepthCm: sanitized.seasonalDepthCm ?? null,
+    noDrainageSensitivity: sanitized.noDrainageSensitivity,
+    companionPlant: sanitized.companionPlant ?? null,
+    companionCompatibility: sanitized.companionCompatibility ?? null,
+  });
+}
+
+/**
+ * Ελέγχει αν άλλαξαν πεδία του care_profile που επηρεάζουν το πρόγραμμα ποτίσματος
+ * (αγνοεί πεδία όπως η τελευταία διάγνωση του Γιατρού Φυτών).
+ */
+export function didCareProfileWateringChange(
+  prev: PlantCareProfile | null | undefined,
+  next: PlantCareProfile | null | undefined
+): boolean {
+  return stableCareWateringSignature(prev) !== stableCareWateringSignature(next);
 }
 
 /**

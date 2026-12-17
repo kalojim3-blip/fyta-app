@@ -86,7 +86,7 @@ export function isMultiUserEmailReady(): boolean {
 
 export function isEmailNotificationsConfigured(): boolean {
   if (isGmailConfigured()) return true;
-  return Boolean(process.env.RESEND_API_KEY?.trim() && getNotificationEmail());
+  return Boolean(process.env.RESEND_API_KEY?.trim());
 }
 
 export function isPushNotificationsConfigured(): boolean {
@@ -314,6 +314,48 @@ export function buildDailyReminderEmail(
     return { subject, html, text };
   }
 
+  if (!isTest && duePlants.length === 0 && options.weatherAlert) {
+    const alert = options.weatherAlert;
+    const subject = `Τα Φυτά μου — ${alert.title}`;
+    const text = [
+      `${greetingText} (${options.dateLabel})`,
+      "",
+      "Σήμερα δεν υπάρχει φυτό με σειρά για πότισμα, όμως υπάρχει σημαντική ειδοποίηση καιρού για τα φυτά μπαλκονιού:",
+      ...weatherTextBlock,
+      "",
+      `Άνοιγμα εφαρμογής: ${options.appUrl}`,
+    ].join("\n");
+
+    const html = `<!doctype html>
+<html lang="el">
+  <body style="margin:0;padding:0;background:#F4F6F5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1F2923;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:24px 12px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#FFFFFF;border-radius:20px;overflow:hidden;border:1px solid #E4E0D6;">
+            <tr>
+              <td style="background:linear-gradient(135deg,#065F46,#059669);padding:24px;color:#FFFFFF;">
+                <p style="margin:0;font-size:12px;opacity:0.85;">${safeDate}</p>
+                <h1 style="margin:6px 0 0;font-size:22px;line-height:1.3;">${escapeHtml(alert.title)}</h1>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:22px 24px;font-size:15px;line-height:1.6;">
+                <p style="margin:0 0 14px;"><strong>${greetingHtml}</strong> Σήμερα δεν έχει σειρά κάποιο φυτό για πότισμα, όμως προσέξτε τον καιρό για τα φυτά μπαλκονιού:</p>
+                ${weatherHtmlBlock}
+                <a href="${safeAppUrl}" style="display:inline-block;background:#059669;color:#FFFFFF;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:12px;">Άνοιγμα εφαρμογής</a>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+    return { subject, html, text };
+  }
+
   const count = duePlants.length;
   const baseSubject =
     count === 1
@@ -437,6 +479,14 @@ export function buildPushPayload(
     : "";
 
   if (duePlants.length === 0) {
+    if (!isTest && options.weatherAlert) {
+      return {
+        title: `${namePrefix}${options.weatherAlert.title}`,
+        body: options.weatherAlert.tips[0] || options.weatherAlert.shortBanner,
+        url: "/",
+        tag: "fyta-weather-alert",
+      };
+    }
     return {
       title: `Τα Φυτά μου — Δοκιμή ειδοποίησης`,
       body:
@@ -564,18 +614,35 @@ export async function sendReminderEmail(params: {
     return { ok: false, skipped: true, error: "Δεν έχει οριστεί email παραλήπτη." };
   }
 
+  let gmailError: string | undefined;
   if (isGmailConfigured()) {
-    return sendViaGmailSmtp({
+    const gmailRes = await sendViaGmailSmtp({
       to: recipient,
       subject: params.subject,
       html: params.html,
       text: params.text,
     });
+    if (gmailRes.ok) {
+      return gmailRes;
+    }
+    gmailError = gmailRes.error;
   }
 
   const apiKey = process.env.RESEND_API_KEY?.trim();
-  if (!apiKey) {
-    return { ok: false, skipped: true, error: "Λείπει η ρύθμιση αποστολής email." };
+  const customResendDomain = Boolean(process.env.RESEND_FROM_EMAIL?.trim());
+  const defaultNotifEmail = getNotificationEmail();
+  const canUseResendFallback =
+    Boolean(apiKey) &&
+    (customResendDomain ||
+      (defaultNotifEmail &&
+        recipient.toLowerCase() === defaultNotifEmail.toLowerCase()));
+
+  if (!apiKey || (gmailError && !canUseResendFallback)) {
+    return {
+      ok: false,
+      skipped: !gmailError,
+      error: gmailError || "Λείπει η ρύθμιση αποστολής email.",
+    };
   }
 
   const from =
@@ -603,14 +670,16 @@ export async function sendReminderEmail(params: {
     };
 
     if (!res.ok) {
+      console.error("Resend email error:", res.status, data.message);
       return {
         ok: false,
-        error: data.message || `Η αποστολή email απέτυχε (${res.status}).`,
+        error: "Η αποστολή email απέτυχε προσωρινά. Δοκιμάστε ξανά σε λίγο.",
       };
     }
 
     return { ok: true, id: data.id };
-  } catch {
+  } catch (err) {
+    console.error("Resend fetch error:", err);
     return {
       ok: false,
       error: "Προέκυψε σφάλμα σύνδεσης κατά την αποστολή email.",

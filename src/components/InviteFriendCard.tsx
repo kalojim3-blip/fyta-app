@@ -172,7 +172,7 @@ export function InviteFriendCard({
       </div>
 
       {feedback && (
-        <p className="flex items-start gap-1.5 text-xs font-bold leading-relaxed text-[var(--btn-primary-bg)]">
+        <p className="flex items-start gap-1.5 text-xs font-bold leading-relaxed text-[var(--accent-text)]">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{feedback}</span>
         </p>

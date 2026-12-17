@@ -302,7 +302,7 @@ export default function VacationGuidePage() {
                 {formatGreekShortDate(plan.returnDate)} ({plan.daysCount}{" "}
                 {plan.daysCount === 1 ? "ημέρα" : "ημέρες"})
               </span>
-              <span className="rounded-full border border-[var(--btn-primary-border)]/35 bg-[var(--surface-card)] px-2.5 py-0.5 font-extrabold text-[var(--btn-primary-bg)]">
+              <span className="rounded-full border border-[var(--btn-primary-border)]/35 bg-[var(--surface-card)] px-2.5 py-0.5 font-extrabold text-[var(--accent-text)]">
                 {plan.totalWaterings === 0
                   ? "0 ποτίσματα"
                   : `${plan.totalWaterings} ${
@@ -460,6 +460,12 @@ export default function VacationGuidePage() {
                               <span>{item.drainageWarning}</span>
                             </p>
                           )}
+                          {item.companionWarning && (
+                            <p className="flex items-start gap-1.5 text-[11px] font-bold text-[var(--accent-warm-text)]">
+                              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                              <span>{item.companionWarning}</span>
+                            </p>
+                          )}
                           {item.notes && (
                             <p className="flex items-start gap-1.5 text-[11px] font-medium text-[var(--ink-secondary)]">
                               <StickyNote className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -518,17 +524,31 @@ export default function VacationGuidePage() {
                 )}
               </button>
 
-              <a
-                href={mailtoUrl}
+              <button
+                type="button"
+                onClick={async () => {
+                  const isTruncated = mailtoUrl.includes(
+                    encodeURIComponent("αντιγράφηκε στο πρόχειρο")
+                  );
+                  if (isTruncated) {
+                    const copiedOk = await copyTextToClipboard(message);
+                    if (copiedOk) {
+                      setShareFeedback(
+                        "Επειδή ο οδηγός είναι μεγάλος, αντιγράφηκε ολόκληρος στο πρόχειρο — κάντε Επικόλληση μέσα στο email!"
+                      );
+                    }
+                  }
+                  window.location.href = mailtoUrl;
+                }}
                 className="ghibli-btn-surface flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl px-3 text-xs font-extrabold"
               >
                 <Mail className="h-4 w-4" />
                 <span>Άνοιγμα σε Email</span>
-              </a>
+              </button>
             </div>
 
             {shareFeedback && (
-              <p className="flex items-start gap-1.5 text-xs font-bold text-[var(--btn-primary-bg)]">
+              <p className="flex items-start gap-1.5 text-xs font-bold text-[var(--accent-text)]">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{shareFeedback}</span>
               </p>
@@ -542,7 +562,7 @@ export default function VacationGuidePage() {
                 <button
                   type="button"
                   onClick={() => setShowPreview((v) => !v)}
-                  className="text-xs font-extrabold text-[var(--btn-primary-bg)]"
+                  className="text-xs font-extrabold text-[var(--accent-text)]"
                 >
                   {showPreview ? "Απόκρυψη" : "Προβολή"}
                 </button>

@@ -858,6 +858,45 @@ function scheduleWitcherStep(
   }
 }
 
+function needsAudioResume(ctx: AudioContext): boolean {
+  const state = ctx.state as string;
+  return state === "suspended" || state === "interrupted";
+}
+
+const audioRunningListeners = new Set<() => void>();
+
+export function onThemeAudioRunning(listener: () => void): () => void {
+  audioRunningListeners.add(listener);
+  return () => {
+    audioRunningListeners.delete(listener);
+  };
+}
+
+function notifyAudioRunning(): void {
+  if (!musicCtx || musicCtx.state !== "running") return;
+  if (isPlaying) {
+    if (nextStepTime < musicCtx.currentTime - 0.1) {
+      nextStepTime = musicCtx.currentTime + 0.05;
+    }
+    scheduleTick();
+  }
+  for (const listener of audioRunningListeners) {
+    listener();
+  }
+}
+
+function ensureAudioContextWithStateListener(): AudioContext | null {
+  const ctx = ensureAudioContext();
+  if (ctx && !ctx.onstatechange) {
+    ctx.onstatechange = () => {
+      if (ctx.state === "running") {
+        notifyAudioRunning();
+      }
+    };
+  }
+  return ctx;
+}
+
 function scheduleTick() {
   if (!isPlaying || !activeTheme || !musicCtx) return;
   if (musicCtx.state !== "running") return;
@@ -865,6 +904,10 @@ function scheduleTick() {
   const score = THEME_TRACK_DATA[activeTheme];
   const stepSec = 60 / score.bpm / 2; // 1 eighth note
   const master = ensureMasterBus(musicCtx, activeTheme);
+
+  if (nextStepTime < musicCtx.currentTime - 0.5) {
+    nextStepTime = musicCtx.currentTime + 0.05;
+  }
 
   while (nextStepTime < musicCtx.currentTime + 0.16) {
     if (activeTheme === "retro") {
@@ -883,7 +926,7 @@ function scheduleTick() {
 export function startThemeMusic(
   theme: MusicalTheme
 ): "playing" | "blocked" | "unsupported" {
-  const ctx = ensureAudioContext();
+  const ctx = ensureAudioContextWithStateListener();
   if (!ctx) return "unsupported";
 
   const themeChanged = activeTheme !== theme;
@@ -900,8 +943,13 @@ export function startThemeMusic(
     masterGainNode.gain.setTargetAtTime(targetVol, ctx.currentTime, 0.05);
   }
 
-  if (ctx.state === "suspended") {
-    void ctx.resume().catch(() => undefined);
+  if (needsAudioResume(ctx)) {
+    void ctx
+      .resume()
+      .then(() => {
+        notifyAudioRunning();
+      })
+      .catch(() => undefined);
   }
 
   if (!schedulerTimer) {
@@ -949,10 +997,15 @@ export function pauseThemeMusic(): void {
 export function resumeThemeMusic(
   theme: MusicalTheme
 ): "playing" | "blocked" | "unsupported" {
-  const ctx = ensureAudioContext();
+  const ctx = ensureAudioContextWithStateListener();
   if (!ctx) return "unsupported";
-  if (ctx.state === "suspended") {
-    void ctx.resume().catch(() => undefined);
+  if (needsAudioResume(ctx)) {
+    void ctx
+      .resume()
+      .then(() => {
+        notifyAudioRunning();
+      })
+      .catch(() => undefined);
   }
   return startThemeMusic(theme);
 }
@@ -981,67 +1034,78 @@ export function duckThemeMusic(durationMs = 2600): void {
 
 export function playThemeSelectCue(theme: ProfileAvatarColor): void {
   if (!isMusicalTheme(theme)) return;
-  const ctx = ensureAudioContext();
+  const ctx = ensureAudioContextWithStateListener();
   if (!ctx) return;
 
-  if (ctx.state === "suspended") {
-    void ctx.resume().catch(() => undefined);
-  }
+  const triggerCue = () => {
+    try {
+      const now = ctx.currentTime + 0.01;
+      const cueGain = ctx.createGain();
+      cueGain.gain.setValueAtTime(0.18, now);
+      cueGain.connect(ctx.destination);
 
-  try {
-    const now = ctx.currentTime + 0.01;
-    const cueGain = ctx.createGain();
-    cueGain.gain.setValueAtTime(0.18, now);
-    cueGain.connect(ctx.destination);
-
-    if (theme === "witcher") {
-      // Ard Skellig Celtic harp arpeggio in A Aeolian (A3 -> E4 -> A4 -> B4 -> C5 -> E5)
-      const notes = [57, 64, 69, 71, 72, 76];
-      notes.forEach((midi, idx) => {
-        const start = now + idx * 0.105;
-        const osc = ctx.createOscillator();
-        const lp = ctx.createBiquadFilter();
-        const env = ctx.createGain();
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(midiToFreq(midi), start);
-        lp.type = "lowpass";
-        lp.frequency.setValueAtTime(2800, start);
-        lp.frequency.exponentialRampToValueAtTime(800, start + 0.55);
-        env.gain.setValueAtTime(0.001, start);
-        env.gain.linearRampToValueAtTime(0.34, start + 0.012);
-        env.gain.exponentialRampToValueAtTime(0.001, start + 0.72);
-        osc.connect(lp);
-        lp.connect(env);
-        env.connect(cueGain);
-        osc.start(start);
-        osc.stop(start + 0.75);
-      });
-    } else {
-      // 8-bit coin/powerup chime (B5 -> E6 or A5 -> C6 -> E6)
-      const notes = theme === "retro" ? [83, 88] : [81, 84, 88];
-      notes.forEach((midi, idx) => {
-        const start = now + idx * 0.075;
-        const dur = idx === notes.length - 1 ? 0.24 : 0.08;
-        const osc = ctx.createOscillator();
-        const lp = ctx.createBiquadFilter();
-        const env = ctx.createGain();
-        osc.type = "square";
-        osc.frequency.setValueAtTime(midiToFreq(midi), start);
-        lp.type = "lowpass";
-        lp.frequency.setValueAtTime(3200, start);
-        env.gain.setValueAtTime(0.001, start);
-        env.gain.linearRampToValueAtTime(0.26, start + 0.008);
-        env.gain.exponentialRampToValueAtTime(0.001, start + dur);
-        osc.connect(lp);
-        lp.connect(env);
-        env.connect(cueGain);
-        osc.start(start);
-        osc.stop(start + dur + 0.02);
-      });
+      if (theme === "witcher") {
+        // Ard Skellig Celtic harp arpeggio in A Aeolian (A3 -> E4 -> A4 -> B4 -> C5 -> E5)
+        const notes = [57, 64, 69, 71, 72, 76];
+        notes.forEach((midi, idx) => {
+          const start = now + idx * 0.105;
+          const osc = ctx.createOscillator();
+          const lp = ctx.createBiquadFilter();
+          const env = ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(midiToFreq(midi), start);
+          lp.type = "lowpass";
+          lp.frequency.setValueAtTime(2800, start);
+          lp.frequency.exponentialRampToValueAtTime(800, start + 0.55);
+          env.gain.setValueAtTime(0.001, start);
+          env.gain.linearRampToValueAtTime(0.34, start + 0.012);
+          env.gain.exponentialRampToValueAtTime(0.001, start + 0.72);
+          osc.connect(lp);
+          lp.connect(env);
+          env.connect(cueGain);
+          osc.start(start);
+          osc.stop(start + 0.75);
+        });
+      } else {
+        // 8-bit coin/powerup chime (B5 -> E6 or A5 -> C6 -> E6)
+        const notes = theme === "retro" ? [83, 88] : [81, 84, 88];
+        notes.forEach((midi, idx) => {
+          const start = now + idx * 0.075;
+          const dur = idx === notes.length - 1 ? 0.24 : 0.08;
+          const osc = ctx.createOscillator();
+          const lp = ctx.createBiquadFilter();
+          const env = ctx.createGain();
+          osc.type = "square";
+          osc.frequency.setValueAtTime(midiToFreq(midi), start);
+          lp.type = "lowpass";
+          lp.frequency.setValueAtTime(3200, start);
+          env.gain.setValueAtTime(0.001, start);
+          env.gain.linearRampToValueAtTime(0.26, start + 0.008);
+          env.gain.exponentialRampToValueAtTime(0.001, start + dur);
+          osc.connect(lp);
+          lp.connect(env);
+          env.connect(cueGain);
+          osc.start(start);
+          osc.stop(start + dur + 0.02);
+        });
+      }
+    } catch {
+      // Αγνοούμε σιωπηλά σε περιβάλλοντα χωρίς Web Audio
     }
-  } catch {
-    // Αγνοούμε σιωπηλά σε περιβάλλοντα χωρίς Web Audio
+  };
+
+  if (needsAudioResume(ctx)) {
+    void ctx
+      .resume()
+      .then(() => {
+        notifyAudioRunning();
+        triggerCue();
+      })
+      .catch(() => undefined);
+    return;
   }
+
+  triggerCue();
 }
 
 export function getThemeMusicState(): {

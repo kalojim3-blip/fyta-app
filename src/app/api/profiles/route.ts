@@ -32,28 +32,45 @@ export async function GET() {
     );
   }
 
-  const supabase = getSupabaseAdmin();
-  const auth = await resolveAuthenticatedProfile(supabase);
+  try {
+    const supabase = getSupabaseAdmin();
+    const auth = await resolveAuthenticatedProfile(supabase);
 
-  if (!auth.authenticated) {
-    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
-  }
+    if (!auth.authenticated) {
+      return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+    }
 
-  if (!auth.schemaReady || !auth.profile) {
-    return NextResponse.json({
-      schemaReady: false,
-      maxProfiles: MAX_PROFILES,
-      currentProfile: null,
-      profiles: [],
+    if (!auth.schemaReady || !auth.profile) {
+      return NextResponse.json({
+        schemaReady: false,
+        maxProfiles: MAX_PROFILES,
+        currentProfile: null,
+        profiles: [],
+      });
+    }
+
+    const activeProfileId = auth.profile.id;
+    const isOwner = auth.profile.is_owner;
+    const publicProfiles = auth.profiles.map((p) => {
+      const pub = toPublicProfile(p);
+      if (!isOwner && p.id !== activeProfileId) {
+        return { ...pub, email: "" };
+      }
+      return pub;
     });
-  }
 
-  return NextResponse.json({
-    schemaReady: true,
-    maxProfiles: MAX_PROFILES,
-    currentProfile: toPublicProfile(auth.profile),
-    profiles: auth.profiles.map(toPublicProfile),
-  });
+    return NextResponse.json({
+      schemaReady: true,
+      maxProfiles: MAX_PROFILES,
+      currentProfile: toPublicProfile(auth.profile),
+      profiles: publicProfiles,
+    });
+  } catch {
+    return NextResponse.json(
+      { error: "Προσωρινό πρόβλημα σύνδεσης. Δοκιμάστε ξανά σε λίγο." },
+      { status: 500 }
+    );
+  }
 }
 
 export async function POST(req: Request) {
@@ -64,28 +81,28 @@ export async function POST(req: Request) {
     );
   }
 
-  const supabase = getSupabaseAdmin();
-  const auth = await resolveAuthenticatedProfile(supabase);
-
-  if (!auth.authenticated) {
-    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
-  }
-
-  if (!auth.schemaReady || !auth.profile) {
-    return NextResponse.json(
-      { error: "Χρειάζεται η ενημέρωση βάσης στη Supabase πριν προστεθούν νέα προφίλ." },
-      { status: 503 }
-    );
-  }
-
-  if (auth.profiles.length >= MAX_PROFILES) {
-    return NextResponse.json(
-      { error: `Μπορείτε να έχετε έως ${MAX_PROFILES} προφίλ συνολικά.` },
-      { status: 400 }
-    );
-  }
-
   try {
+    const supabase = getSupabaseAdmin();
+    const auth = await resolveAuthenticatedProfile(supabase);
+
+    if (!auth.authenticated) {
+      return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+    }
+
+    if (!auth.schemaReady || !auth.profile) {
+      return NextResponse.json(
+        { error: "Χρειάζεται η ενημέρωση βάσης στη Supabase πριν προστεθούν νέα προφίλ." },
+        { status: 503 }
+      );
+    }
+
+    if (auth.profiles.length >= MAX_PROFILES) {
+      return NextResponse.json(
+        { error: `Μπορείτε να έχετε έως ${MAX_PROFILES} προφίλ συνολικά.` },
+        { status: 400 }
+      );
+    }
+
     const body = (await req.json().catch(() => ({}))) as {
       name?: string;
       pin?: string;

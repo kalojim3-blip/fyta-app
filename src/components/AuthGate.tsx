@@ -30,6 +30,33 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     );
   }
 
+  if (auth.connectionError) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center px-6 text-center">
+        <div className="ghibli-card w-full p-6">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-[var(--ink-border)]/30 bg-[var(--surface-tinted)] text-[var(--accent-text)]">
+            <RefreshCw className="h-7 w-7" />
+          </div>
+          <h1 className="font-display text-xl font-bold text-[var(--ink-primary)]">
+            Πρόβλημα σύνδεσης στο διαδίκτυο
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)]">
+            Δεν ήταν δυνατή η επικοινωνία αυτή τη στιγμή. Ελέγξτε τη σύνδεσή σας
+            και δοκιμάστε ξανά.
+          </p>
+          <button
+            type="button"
+            onClick={() => void refreshAuth({ withPlants: true })}
+            className="ghibli-btn-primary mt-5 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl px-5 font-bold"
+          >
+            <RefreshCw className="h-4 w-4" />
+            Δοκιμή ξανά
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!auth.configured) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center px-6 text-center">

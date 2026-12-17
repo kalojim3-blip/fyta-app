@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { ArrowLeft, Delete, Lock, UserPlus } from "lucide-react";
 import { useAppContext, useLuffyScreen } from "@/components/AppContext";
@@ -52,6 +52,7 @@ export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [shake, setShake] = useState(false);
 
   useEffect(() => {
@@ -80,6 +81,7 @@ export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
   };
 
   const submitPin = async (completedPin: string) => {
+    if (busyRef.current) return;
     if (mode === "setup") {
       if (step === "enter") {
         setFirstPin(completedPin);
@@ -96,6 +98,7 @@ export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
         return;
       }
 
+      busyRef.current = true;
       setBusy(true);
       try {
         const res = await fetch("/api/auth/setup", {
@@ -106,7 +109,7 @@ export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
             name: setupName.trim() || "Κύριο Προφίλ",
           }),
         });
-        const data = (await res.json()) as { error?: string };
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
         if (!res.ok) {
           setStep("enter");
           setFirstPin("");
@@ -117,12 +120,14 @@ export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
       } catch {
         triggerError("Πρόβλημα σύνδεσης. Δοκιμάστε ξανά.");
       } finally {
+        busyRef.current = false;
         setBusy(false);
       }
       return;
     }
 
     // Login mode
+    busyRef.current = true;
     setBusy(true);
     try {
       const res = await fetch("/api/auth/login", {
@@ -133,7 +138,7 @@ export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
           profileId: selectedProfile?.id,
         }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         triggerError(data.error || "Λάθος κωδικός PIN.");
         return;
@@ -142,12 +147,13 @@ export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
     } catch {
       triggerError("Πρόβλημα σύνδεσης. Δοκιμάστε ξανά.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
 
   const handleDigit = (digit: string) => {
-    if (busy || pin.length >= 4) return;
+    if (busyRef.current || busy || pin.length >= 4) return;
     setError(null);
     const next = pin + digit;
     setPin(next);
@@ -157,7 +163,7 @@ export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
   };
 
   const handleBackspace = () => {
-    if (busy || pin.length === 0) return;
+    if (busyRef.current || busy || pin.length === 0) return;
     setPin(pin.slice(0, -1));
   };
 
@@ -288,15 +294,34 @@ export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
         {mode === "login" && profiles.length >= 1 && (
           <button
             type="button"
+            disabled={busy}
             onClick={() => {
+              if (busyRef.current) return;
               setSelectedProfileId(null);
               setPin("");
               setError(null);
             }}
-            className="ghibli-btn-surface inline-flex min-h-[42px] items-center gap-1.5 rounded-2xl px-3.5 text-xs font-bold"
+            className="ghibli-btn-surface inline-flex min-h-[42px] items-center gap-1.5 rounded-2xl px-3.5 text-xs font-bold disabled:opacity-50"
           >
             <ArrowLeft className="h-4 w-4" />
             Αλλαγή προφίλ
+          </button>
+        )}
+        {mode === "setup" && step === "confirm" && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              if (busyRef.current) return;
+              setStep("enter");
+              setFirstPin("");
+              setPin("");
+              setError(null);
+            }}
+            className="ghibli-btn-surface inline-flex min-h-[42px] items-center gap-1.5 rounded-2xl px-3.5 text-xs font-bold disabled:opacity-50"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Πίσω
           </button>
         )}
 
@@ -371,7 +396,7 @@ export function PinScreen({ mode, profiles, onSuccess }: PinScreenProps) {
             {error ? (
               <p className="text-sm font-bold text-[var(--accent-warm-text)]">{error}</p>
             ) : busy ? (
-              <p className="text-sm font-bold text-[var(--btn-primary-bg)]">
+              <p className="text-sm font-bold text-[var(--accent-text)]">
                 Έλεγχος κωδικού...
               </p>
             ) : null}

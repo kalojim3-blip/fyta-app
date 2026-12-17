@@ -19,15 +19,15 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 let lastFullAlertSentYmd: string | null = null;
+let inFlightFullAlertYmd: string | null = null;
 
-async function claimDailyFullAlertSlot(todayYmd: string): Promise<boolean> {
+async function isDailyFullAlertAlreadySent(todayYmd: string): Promise<boolean> {
   if (lastFullAlertSentYmd === todayYmd) {
-    return false;
+    return true;
   }
 
   const supabase = getSupabaseAdmin();
 
-  // 1η προσπάθεια: στήλη last_invite_full_alert_date στον πίνακα app_settings
   const { data: settingsRow, error: selectError } = await supabase
     .from("app_settings")
     .select("last_invite_full_alert_date")
@@ -42,33 +42,11 @@ async function claimDailyFullAlertSlot(todayYmd: string): Promise<boolean> {
 
     if (existingDate === todayYmd) {
       lastFullAlertSentYmd = todayYmd;
-      return false;
-    }
-
-    const { data: claimed, error: updateError } = await supabase
-      .from("app_settings")
-      .update({
-        last_invite_full_alert_date: todayYmd,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", 1)
-      .or(
-        `last_invite_full_alert_date.is.null,last_invite_full_alert_date.neq.${todayYmd}`
-      )
-      .select("id")
-      .maybeSingle();
-
-    if (!updateError) {
-      if (!claimed) {
-        lastFullAlertSentYmd = todayYmd;
-        return false;
-      }
-      lastFullAlertSentYmd = todayYmd;
       return true;
     }
+    return false;
   }
 
-  // 2η προσπάθεια (fallback αν δεν έχει τρέξει SQL migration ή λείπει η εγγραφή): ιδιωτικό αρχείο στο Storage
   try {
     await ensurePhotoBucket(supabase);
     const { data: downloaded } = await supabase.storage
@@ -80,10 +58,34 @@ async function claimDailyFullAlertSlot(todayYmd: string): Promise<boolean> {
       const parsed = JSON.parse(rawText) as { lastAlertDate?: unknown };
       if (parsed?.lastAlertDate === todayYmd) {
         lastFullAlertSentYmd = todayYmd;
-        return false;
+        return true;
       }
     }
+  } catch {
+    // Αγνοούμε σφάλματα storage
+  }
 
+  return false;
+}
+
+async function persistDailyFullAlertSent(todayYmd: string): Promise<void> {
+  lastFullAlertSentYmd = todayYmd;
+  const supabase = getSupabaseAdmin();
+
+  const { error: updateError } = await supabase
+    .from("app_settings")
+    .update({
+      last_invite_full_alert_date: todayYmd,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", 1);
+
+  if (!updateError) {
+    return;
+  }
+
+  try {
+    await ensurePhotoBucket(supabase);
     await supabase.storage
       .from(PHOTO_BUCKET)
       .upload(
@@ -95,11 +97,8 @@ async function claimDailyFullAlertSlot(todayYmd: string): Promise<boolean> {
         }
       );
   } catch {
-    // Σε περίπτωση σφάλματος storage, καλύπτει ο έλεγχος στη μνήμη
+    // Σε περίπτωση σφάλματος storage, καλύπτει η μνήμη
   }
-
-  lastFullAlertSentYmd = todayYmd;
-  return true;
 }
 
 export async function POST(req: Request) {
@@ -109,6 +108,9 @@ export async function POST(req: Request) {
       { status: 503 }
     );
   }
+
+  let acquiredInFlight = false;
+  const todayYmd = getAthensToday();
 
   try {
     const supabase = getSupabaseAdmin();
@@ -122,8 +124,8 @@ export async function POST(req: Request) {
       });
     }
 
-    const todayYmd = getAthensToday();
     if (
+      inFlightFullAlertYmd === todayYmd ||
       !shouldSendInviteFullAlert({
         profileCount: state.profiles.length,
         maxProfiles: MAX_PROFILES,
@@ -138,8 +140,11 @@ export async function POST(req: Request) {
       });
     }
 
-    const claimed = await claimDailyFullAlertSlot(todayYmd);
-    if (!claimed) {
+    inFlightFullAlertYmd = todayYmd;
+    acquiredInFlight = true;
+
+    const alreadySent = await isDailyFullAlertAlreadySent(todayYmd);
+    if (alreadySent) {
       return NextResponse.json({
         ok: true,
         skipped: true,
@@ -159,6 +164,10 @@ export async function POST(req: Request) {
       profileNames: state.profiles.map((p) => p.name),
     });
 
+    if (result.ok) {
+      await persistDailyFullAlertSent(todayYmd);
+    }
+
     return NextResponse.json({
       ok: true,
       notified: result.ok,
@@ -169,5 +178,9 @@ export async function POST(req: Request) {
       { error: "Αποτυχία ελέγχου ειδοποίησης ορίου πρόσκλησης." },
       { status: 500 }
     );
+  } finally {
+    if (acquiredInFlight && inFlightFullAlertYmd === todayYmd) {
+      inFlightFullAlertYmd = null;
+    }
   }
 }

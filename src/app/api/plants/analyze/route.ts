@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { DEFAULT_SPECIES_CANDIDATES } from "@/lib/analysis-defaults";
 import { analyzePlantPhotoWithGemini } from "@/lib/gemini";
+import { isSupportedPlantImageMime } from "@/lib/plants-server";
 import { resolveAuthenticatedProfile } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
 import { attachWikipediaPreviews } from "@/lib/wikipedia";
@@ -16,14 +17,14 @@ export async function GET() {
     );
   }
 
-  const supabase = getSupabaseAdmin();
-  const auth = await resolveAuthenticatedProfile(supabase);
-
-  if (!auth.authenticated) {
-    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
-  }
-
   try {
+    const supabase = getSupabaseAdmin();
+    const auth = await resolveAuthenticatedProfile(supabase);
+
+    if (!auth.authenticated) {
+      return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+    }
+
     const speciesCandidates = await attachWikipediaPreviews(DEFAULT_SPECIES_CANDIDATES);
     return NextResponse.json({ speciesCandidates });
   } catch {
@@ -39,14 +40,14 @@ export async function POST(req: Request) {
     );
   }
 
-  const supabase = getSupabaseAdmin();
-  const auth = await resolveAuthenticatedProfile(supabase);
-
-  if (!auth.authenticated) {
-    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
-  }
-
   try {
+    const supabase = getSupabaseAdmin();
+    const auth = await resolveAuthenticatedProfile(supabase);
+
+    if (!auth.authenticated) {
+      return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+    }
+
     const formData = await req.formData();
     const photo = formData.get("photo");
 
@@ -57,9 +58,9 @@ export async function POST(req: Request) {
       );
     }
 
-    if (!photo.type.startsWith("image/")) {
+    if (!isSupportedPlantImageMime(photo.type)) {
       return NextResponse.json(
-        { error: "Το αρχείο πρέπει να είναι εικόνα." },
+        { error: "Η φωτογραφία πρέπει να είναι σε μορφή JPG, PNG ή WebP." },
         { status: 400 }
       );
     }

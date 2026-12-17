@@ -35,7 +35,10 @@ import {
   PotSize,
   QUICK_PLANT_SUGGESTIONS,
 } from "@/lib/types";
-import { calculateWateringPlan } from "@/lib/watering";
+import {
+  buildDefaultCareProfileForPlant,
+  calculateWateringPlan,
+} from "@/lib/watering";
 
 interface PlantFormProps {
   mode: "create" | "edit";
@@ -97,8 +100,61 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
     [name, potSize, hasDrainage, potMaterial, location, careProfile, initialPlant?.interval_adjustment_days]
   );
 
+  const stripCompanionFromProfile = (
+    profile: PlantCareProfile | null
+  ): PlantCareProfile | null => {
+    if (!profile) return null;
+    const next = { ...profile };
+    delete next.companionPlant;
+    delete next.companionCompatibility;
+    delete next.companionAdvice;
+    return next;
+  };
+
+  const extractPrimaryBaseName = (fullName: string, compName: string): string => {
+    const trimmed = fullName.trim();
+    const compTrimmed = compName.trim();
+    if (compTrimmed) {
+      const suffix = `& ${compTrimmed}`;
+      const idx = trimmed.toLocaleLowerCase("el-GR").lastIndexOf(suffix.toLocaleLowerCase("el-GR"));
+      if (idx > 0) {
+        return trimmed.slice(0, idx).trim();
+      }
+    }
+    const ampIdx = trimmed.indexOf("&");
+    if (ampIdx > 0) {
+      return trimmed.slice(0, ampIdx).trim();
+    }
+    return trimmed;
+  };
+
+  const initialCompanionName =
+    initialPlant?.care_profile?.companionPlant?.name ?? "";
+  const initialPrimarySeed: PlantCareProfile | null = initialPlant?.care_profile
+    ? initialCompanionName
+      ? (() => {
+          const baseName =
+            initialPlant.care_profile.recognizedSpecies &&
+            !initialPlant.care_profile.recognizedSpecies.includes("&")
+              ? initialPlant.care_profile.recognizedSpecies
+              : extractPrimaryBaseName(initialPlant.name, initialCompanionName);
+          const cleanBase = buildDefaultCareProfileForPlant(baseName || initialPlant.name);
+          if (initialPlant.care_profile.scientificName) {
+            cleanBase.scientificName = initialPlant.care_profile.scientificName;
+          }
+          if (initialPlant.care_profile.lastDiagnosis) {
+            cleanBase.lastDiagnosis = initialPlant.care_profile.lastDiagnosis;
+          }
+          return cleanBase;
+        })()
+      : initialPlant.care_profile
+    : null;
+
+  const primaryCareProfileRef = useRef<PlantCareProfile | null>(initialPrimarySeed);
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
     setCompressing(true);
@@ -109,8 +165,12 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
       setRemovePhoto(false);
       const previewUrl = URL.createObjectURL(compressed);
       setPhotoPreview(previewUrl);
-    } catch {
-      setError("Δεν ήταν δυνατή η ανάγνωση της φωτογραφίας.");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Δεν ήταν δυνατή η ανάγνωση της φωτογραφίας."
+      );
     } finally {
       setCompressing(false);
     }
@@ -126,17 +186,6 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
     }
   };
 
-  const stripCompanionFromProfile = (
-    profile: PlantCareProfile | null
-  ): PlantCareProfile | null => {
-    if (!profile) return null;
-    const next = { ...profile };
-    delete next.companionPlant;
-    delete next.companionCompatibility;
-    delete next.companionAdvice;
-    return next;
-  };
-
   const updateCompanionCare = (
     nextPrimaryName: string,
     nextHasCompanion: boolean,
@@ -144,20 +193,48 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
     currentProfile: PlantCareProfile | null = careProfile
   ) => {
     const trimmedComp = nextCompanionName.trim();
+    const baseProfile = primaryCareProfileRef.current
+      ? stripCompanionFromProfile(primaryCareProfileRef.current)
+      : currentProfile && !currentProfile.companionPlant
+        ? stripCompanionFromProfile(currentProfile)
+        : null;
+
     if (!nextHasCompanion || !trimmedComp) {
-      setCareProfile(stripCompanionFromProfile(currentProfile));
+      const cleanName = extractPrimaryBaseName(
+        baseProfile?.recognizedSpecies || nextPrimaryName,
+        companionName
+      );
+      if (baseProfile) {
+        const restored: PlantCareProfile = { ...baseProfile };
+        if (currentProfile?.lastDiagnosis) {
+          restored.lastDiagnosis = currentProfile.lastDiagnosis;
+        }
+        setCareProfile(restored);
+      } else if (currentProfile?.lastDiagnosis) {
+        const fallback = buildDefaultCareProfileForPlant(cleanName || "Φυτό");
+        fallback.lastDiagnosis = currentProfile.lastDiagnosis;
+        setCareProfile(fallback);
+      } else {
+        setCareProfile(null);
+      }
       return;
     }
 
+    const primaryLabel = extractPrimaryBaseName(
+      baseProfile?.recognizedSpecies || nextPrimaryName,
+      trimmedComp
+    ) || "Φυτό";
+
     const balanced = computeBalancedCompanionCareProfile({
-      primaryName: currentProfile?.recognizedSpecies || nextPrimaryName.trim() || "Φυτό",
-      primaryScientificName: currentProfile?.scientificName,
-      primaryCareProfile: stripCompanionFromProfile(currentProfile),
+      primaryName: primaryLabel,
+      primaryScientificName: baseProfile?.scientificName ?? currentProfile?.scientificName,
+      primaryCareProfile: baseProfile,
       companionName: trimmedComp,
       potSize,
     });
-    if (currentProfile?.lastDiagnosis) {
-      balanced.lastDiagnosis = currentProfile.lastDiagnosis;
+    const diag = currentProfile?.lastDiagnosis ?? baseProfile?.lastDiagnosis;
+    if (diag) {
+      balanced.lastDiagnosis = diag;
     }
     setCareProfile(balanced);
   };
@@ -180,6 +257,7 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
       const first = a.speciesCandidates[0];
       const second = a.twoPlantsDetected ? a.secondarySpeciesCandidates?.[0] : undefined;
       if (first && second) {
+        primaryCareProfileRef.current = first.careProfile;
         setName(formatCompanionPotName(first.name, second.name));
         setHasCompanion(true);
         setCompanionName(second.name);
@@ -197,6 +275,7 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
         }
         setCareProfile(balanced);
       } else if (first) {
+        primaryCareProfileRef.current = first.careProfile;
         setName(first.name);
         setHasCompanion(false);
         setCompanionName("");
@@ -239,20 +318,41 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
         !finalCareProfile?.companionPlant?.name ||
         finalCareProfile.companionPlant.name !== trimmedCompanion
       ) {
+        const baseProfile = primaryCareProfileRef.current
+          ? stripCompanionFromProfile(primaryCareProfileRef.current)
+          : finalCareProfile && !finalCareProfile.companionPlant
+            ? stripCompanionFromProfile(finalCareProfile)
+            : null;
+        const primaryLabel =
+          extractPrimaryBaseName(
+            baseProfile?.recognizedSpecies || trimmedName,
+            trimmedCompanion
+          ) || trimmedName;
         const balanced = computeBalancedCompanionCareProfile({
-          primaryName: finalCareProfile?.recognizedSpecies || trimmedName,
-          primaryScientificName: finalCareProfile?.scientificName,
-          primaryCareProfile: stripCompanionFromProfile(finalCareProfile),
+          primaryName: primaryLabel,
+          primaryScientificName: baseProfile?.scientificName ?? finalCareProfile?.scientificName,
+          primaryCareProfile: baseProfile,
           companionName: trimmedCompanion,
           potSize,
         });
-        if (finalCareProfile?.lastDiagnosis) {
-          balanced.lastDiagnosis = finalCareProfile.lastDiagnosis;
+        const diag = finalCareProfile?.lastDiagnosis ?? baseProfile?.lastDiagnosis;
+        if (diag) {
+          balanced.lastDiagnosis = diag;
         }
         finalCareProfile = balanced;
       }
-    } else {
-      finalCareProfile = stripCompanionFromProfile(finalCareProfile);
+    } else if (finalCareProfile?.companionPlant) {
+      const cleanName = extractPrimaryBaseName(
+        primaryCareProfileRef.current?.recognizedSpecies || trimmedName,
+        initialCompanionName
+      );
+      const restored = primaryCareProfileRef.current
+        ? { ...stripCompanionFromProfile(primaryCareProfileRef.current)! }
+        : buildDefaultCareProfileForPlant(cleanName || trimmedName);
+      if (finalCareProfile.lastDiagnosis) {
+        restored.lastDiagnosis = finalCareProfile.lastDiagnosis;
+      }
+      finalCareProfile = restored;
     }
 
     setSubmitting(true);
@@ -336,11 +436,12 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
             <div className="flex gap-2 border-t-2 border-[var(--border-soft)] bg-[var(--surface-card)] p-2.5">
               <button
                 type="button"
+                disabled={compressing}
                 onClick={() => fileInputRef.current?.click()}
-                className="ghibli-btn-secondary flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold"
+                className="ghibli-btn-secondary flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold disabled:opacity-60"
               >
                 <Camera className="h-4 w-4" />
-                Αλλαγή φωτογραφίας
+                {compressing ? "Προετοιμασία..." : "Αλλαγή φωτογραφίας"}
               </button>
               <button
                 type="button"
@@ -423,9 +524,7 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
             const nextVal = e.target.value;
             setName(nextVal);
             if (hasCompanion && companionName.trim()) {
-              updateCompanionCare(nextVal, true, companionName, null);
-            } else {
-              setCareProfile(null);
+              updateCompanionCare(nextVal, true, companionName, careProfile);
             }
           }}
           placeholder="π.χ. Μονστέρα, Βασιλικός, Κάκτος..."
@@ -441,9 +540,7 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
                 onClick={() => {
                   setName(suggestion);
                   if (hasCompanion && companionName.trim()) {
-                    updateCompanionCare(suggestion, true, companionName, null);
-                  } else {
-                    setCareProfile(null);
+                    updateCompanionCare(suggestion, true, companionName, careProfile);
                   }
                 }}
                 className={`rounded-full px-3 py-1 text-xs font-bold transition ${
@@ -474,9 +571,14 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
             <button
               type="button"
               onClick={() => {
+                const prevComp = companionName;
+                const cleanPrimary = extractPrimaryBaseName(name, prevComp);
+                if (cleanPrimary && cleanPrimary !== name.trim()) {
+                  setName(cleanPrimary);
+                }
                 setHasCompanion(false);
                 setCompanionName("");
-                updateCompanionCare(name, false, "");
+                updateCompanionCare(cleanPrimary || name, false, "");
               }}
               aria-label="Αφαίρεση 2ου φυτού"
               className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[var(--accent-warm)]/40 bg-[var(--accent-warm-soft)] px-2.5 text-xs font-bold text-[var(--accent-warm-text)]"
@@ -757,7 +859,8 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
               Έξυπνη πρόταση ποτίσματος ({livePlan.seasonLabel})
             </span>
             <span className="rounded-full border border-white/40 bg-white/25 px-2.5 py-0.5 text-xs font-extrabold">
-              Κάθε {livePlan.frequencyDays} ημέρες
+              Κάθε {livePlan.frequencyDays}{" "}
+              {livePlan.frequencyDays === 1 ? "ημέρα" : "ημέρες"}
             </span>
           </div>
           <div className="mt-3 space-y-2 text-sm text-white">
@@ -770,7 +873,10 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
             <div className="flex items-start gap-2">
               <Ruler className="mt-0.5 h-4 w-4 shrink-0 text-[#FFF2A6]" />
               <span>
-                <strong>Έλεγχος κάθε {livePlan.frequencyDays} ημέρες:</strong>{" "}
+                <strong>
+                  Έλεγχος κάθε {livePlan.frequencyDays}{" "}
+                  {livePlan.frequencyDays === 1 ? "ημέρα" : "ημέρες"}:
+                </strong>{" "}
                 {livePlan.checkDepthLabel}
               </span>
             </div>

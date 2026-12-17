@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { formatGreekDate } from "@/lib/dates";
 import { MAX_SYMPTOM_TEXT_LENGTH } from "@/lib/diagnosis";
 import { diagnosePlantPhotoWithGemini } from "@/lib/gemini";
-import { hydratePlant } from "@/lib/plants-server";
+import { hydratePlant, isSupportedPlantImageMime } from "@/lib/plants-server";
 import { resolveAuthenticatedProfile } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
 import { PlantRow, WateringLogRow } from "@/lib/types";
@@ -34,30 +34,30 @@ export async function POST(req: Request, context: RouteContext) {
     );
   }
 
-  const supabase = getSupabaseAdmin();
-  const auth = await resolveAuthenticatedProfile(supabase, {
-    includeAllProfiles: false,
-  });
-
-  if (!auth.authenticated) {
-    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
-  }
-
-  const { id } = await context.params;
-  let fetchQuery = supabase.from("plants").select("*").eq("id", id);
-  if (auth.schemaReady && auth.profile) {
-    fetchQuery = fetchQuery.eq("profile_id", auth.profile.id);
-  }
-
-  const { data: existingData, error: fetchError } = await fetchQuery.maybeSingle();
-
-  if (fetchError || !existingData) {
-    return NextResponse.json({ error: "Το φυτό δεν βρέθηκε." }, { status: 404 });
-  }
-
-  const existing = existingData as PlantRow;
-
   try {
+    const supabase = getSupabaseAdmin();
+    const auth = await resolveAuthenticatedProfile(supabase, {
+      includeAllProfiles: false,
+    });
+
+    if (!auth.authenticated) {
+      return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+    }
+
+    const { id } = await context.params;
+    let fetchQuery = supabase.from("plants").select("*").eq("id", id);
+    if (auth.schemaReady && auth.profile) {
+      fetchQuery = fetchQuery.eq("profile_id", auth.profile.id);
+    }
+
+    const { data: existingData, error: fetchError } = await fetchQuery.maybeSingle();
+
+    if (fetchError || !existingData) {
+      return NextResponse.json({ error: "Το φυτό δεν βρέθηκε." }, { status: 404 });
+    }
+
+    const existing = existingData as PlantRow;
+
     const formData = await req.formData();
     const photo = formData.get("photo");
     const rawSymptom = formData.get("symptom");
@@ -73,9 +73,9 @@ export async function POST(req: Request, context: RouteContext) {
       );
     }
 
-    if (!photo.type.startsWith("image/")) {
+    if (!isSupportedPlantImageMime(photo.type)) {
       return NextResponse.json(
-        { error: "Το αρχείο πρέπει να είναι εικόνα." },
+        { error: "Η φωτογραφία πρέπει να είναι σε μορφή JPG, PNG ή WebP." },
         { status: 400 }
       );
     }
@@ -149,9 +149,16 @@ export async function POST(req: Request, context: RouteContext) {
       });
     }
 
+    let latestPlantQuery = supabase.from("plants").select("*").eq("id", id);
+    if (auth.schemaReady && auth.profile) {
+      latestPlantQuery = latestPlantQuery.eq("profile_id", auth.profile.id);
+    }
+    const { data: latestPlantData } = await latestPlantQuery.maybeSingle();
+    const currentPlant = (latestPlantData as PlantRow | null) ?? existing;
+
     const updatedCareProfile = mergeDiagnosisIntoCareProfile(
-      existing.care_profile,
-      existing.name,
+      currentPlant.care_profile,
+      currentPlant.name,
       result.diagnosis
     );
 
@@ -178,7 +185,7 @@ export async function POST(req: Request, context: RouteContext) {
       );
     }
 
-    const hydrated = await hydratePlant(supabase, updatedData as PlantRow, recentLogs);
+    const hydrated = await hydratePlant(supabase, updatedData as PlantRow);
     return NextResponse.json({
       diagnosis: result.diagnosis,
       plant: hydrated,
@@ -201,60 +208,67 @@ export async function DELETE(_req: Request, context: RouteContext) {
     );
   }
 
-  const supabase = getSupabaseAdmin();
-  const auth = await resolveAuthenticatedProfile(supabase, {
-    includeAllProfiles: false,
-  });
+  try {
+    const supabase = getSupabaseAdmin();
+    const auth = await resolveAuthenticatedProfile(supabase, {
+      includeAllProfiles: false,
+    });
 
-  if (!auth.authenticated) {
-    return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
-  }
+    if (!auth.authenticated) {
+      return NextResponse.json({ error: "Απαιτείται είσοδος με PIN." }, { status: 401 });
+    }
 
-  const { id } = await context.params;
-  let fetchQuery = supabase.from("plants").select("*").eq("id", id);
-  if (auth.schemaReady && auth.profile) {
-    fetchQuery = fetchQuery.eq("profile_id", auth.profile.id);
-  }
+    const { id } = await context.params;
+    let fetchQuery = supabase.from("plants").select("*").eq("id", id);
+    if (auth.schemaReady && auth.profile) {
+      fetchQuery = fetchQuery.eq("profile_id", auth.profile.id);
+    }
 
-  const { data: existingData, error: fetchError } = await fetchQuery.maybeSingle();
+    const { data: existingData, error: fetchError } = await fetchQuery.maybeSingle();
 
-  if (fetchError || !existingData) {
-    return NextResponse.json({ error: "Το φυτό δεν βρέθηκε." }, { status: 404 });
-  }
+    if (fetchError || !existingData) {
+      return NextResponse.json({ error: "Το φυτό δεν βρέθηκε." }, { status: 404 });
+    }
 
-  const existing = existingData as PlantRow;
-  const cleanedCareProfile = mergeDiagnosisIntoCareProfile(
-    existing.care_profile,
-    existing.name,
-    null
-  );
+    const existing = existingData as PlantRow;
+    const cleanedCareProfile = mergeDiagnosisIntoCareProfile(
+      existing.care_profile,
+      existing.name,
+      null
+    );
 
-  let updateQuery = supabase
-    .from("plants")
-    .update({
-      care_profile: cleanedCareProfile,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", id);
+    let updateQuery = supabase
+      .from("plants")
+      .update({
+        care_profile: cleanedCareProfile,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", id);
 
-  if (auth.schemaReady && auth.profile) {
-    updateQuery = updateQuery.eq("profile_id", auth.profile.id);
-  }
+    if (auth.schemaReady && auth.profile) {
+      updateQuery = updateQuery.eq("profile_id", auth.profile.id);
+    }
 
-  const { data: updatedData, error: updateError } = await updateQuery
-    .select("*")
-    .single();
+    const { data: updatedData, error: updateError } = await updateQuery
+      .select("*")
+      .single();
 
-  if (updateError || !updatedData) {
+    if (updateError || !updatedData) {
+      return NextResponse.json(
+        { error: "Αποτυχία κλεισίματος της διάγνωσης." },
+        { status: 500 }
+      );
+    }
+
+    const hydrated = await hydratePlant(supabase, updatedData as PlantRow);
+    return NextResponse.json({
+      plant: hydrated,
+      message: "Η διάγνωση έκλεισε — χαιρόμαστε που το φυτό σας είναι καλύτερα!",
+    });
+  } catch {
     return NextResponse.json(
-      { error: "Αποτυχία κλεισίματος της διάγνωσης." },
+      { error: "Προσωρινό πρόβλημα σύνδεσης. Δοκιμάστε ξανά σε λίγο." },
       { status: 500 }
     );
   }
-
-  const hydrated = await hydratePlant(supabase, updatedData as PlantRow);
-  return NextResponse.json({
-    plant: hydrated,
-    message: "Η διάγνωση έκλεισε — χαιρόμαστε που το φυτό σας είναι καλύτερα!",
-  });
 }
