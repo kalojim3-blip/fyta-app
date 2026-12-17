@@ -5,6 +5,7 @@ export type LuffyScreen =
   | "plants_list"
   | "plant_detail"
   | "plant_edit"
+  | "vacation"
   | "settings"
   | "login_profiles"
   | "login_pin"
@@ -71,6 +72,11 @@ export const LUFFY_SCREEN_HINTS: Record<LuffyScreen, readonly string[]> = {
   plant_edit: [
     "Αλλάξτε γλάστρα, θέση ή φωτογραφία και το πρόγραμμα προσαρμόζεται αμέσως.",
     "Μην ξεχάσετε να πατήσετε αποθήκευση στο τέλος!",
+  ],
+  vacation: [
+    "Φεύγετε ταξίδι; Διαλέξτε πόσες μέρες θα λείψετε και φτιάξτε έτοιμο μήνυμα σε 1 δευτερόλεπτο!",
+    "Μπορείτε να στείλετε τις οδηγίες κατευθείαν σε Viber, WhatsApp, Messenger ή Email.",
+    "Εγώ θα σας περιμένω εδώ να προσέχω τον κήπο μέχρι να γυρίσετε!",
   ],
   settings: [
     "Εδώ διαλέγετε το αγαπημένο σας θέμα εμφάνισης, email και ήχους μου!",
@@ -199,6 +205,7 @@ export function inferLuffyScreenFromPath(pathname: string): LuffyScreen {
     return "plant_edit";
   }
   if (pathname.startsWith("/plants/")) return "plant_detail";
+  if (pathname === "/vacation") return "vacation";
   if (pathname === "/settings") return "settings";
   return "today_due";
 }

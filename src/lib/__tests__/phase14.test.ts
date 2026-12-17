@@ -27,31 +27,32 @@ import {
 } from "@/lib/weather";
 
 describe("Phase 14 — Weather cities & profile validation", () => {
-  it("lists Komotini (default), Thessaloniki, and Athens in the exact order", () => {
+  it("lists Thessaloniki, Athens, and Komotini in the exact order with no default badge", () => {
     expect(WEATHER_CITY_OPTIONS.map((c) => c.value)).toEqual([
-      "komotini",
       "thessaloniki",
       "athens",
+      "komotini",
     ]);
     expect(WEATHER_CITY_OPTIONS.map((c) => c.label)).toEqual([
-      "Κομοτηνή",
       "Θεσσαλονίκη",
       "Αθήνα",
+      "Κομοτηνή",
     ]);
-    expect(WEATHER_CITY_OPTIONS[0].isDefault).toBe(true);
-    expect(DEFAULT_WEATHER_CITY).toBe("komotini");
+    expect(WEATHER_CITY_OPTIONS.every((c) => !c.isDefault)).toBe(true);
+    expect(DEFAULT_WEATHER_CITY).toBe("thessaloniki");
   });
 
-  it("resolves Greek and Latin city names safely with Komotini fallback", () => {
+  it("resolves Greek and Latin city names safely with Thessaloniki fallback", () => {
     expect(resolveWeatherCity("komotini")).toBe("komotini");
     expect(resolveWeatherCity("Κομοτηνή")).toBe("komotini");
     expect(resolveWeatherCity("thessaloniki")).toBe("thessaloniki");
     expect(resolveWeatherCity("Θεσσαλονίκη")).toBe("thessaloniki");
     expect(resolveWeatherCity("ATHENS")).toBe("athens");
     expect(resolveWeatherCity("Αθήνα")).toBe("athens");
-    expect(resolveWeatherCity("unknown")).toBe("komotini");
-    expect(resolveWeatherCity(null)).toBe("komotini");
+    expect(resolveWeatherCity("unknown")).toBe("thessaloniki");
+    expect(resolveWeatherCity(null)).toBe("thessaloniki");
 
+    expect(isValidWeatherCityInput("")).toBe(false);
     expect(isValidWeatherCityInput("komotini")).toBe(true);
     expect(isValidWeatherCityInput("Thessaloniki")).toBe(true);
     expect(isValidWeatherCityInput("Αθήνα")).toBe(true);

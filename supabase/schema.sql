@@ -21,7 +21,7 @@ create table if not exists public.profiles (
   avatar_color text not null default 'emerald',
   avatar_icon text not null default 'sprout',
   reminder_hour smallint not null default 18 check (reminder_hour >= 0 and reminder_hour <= 23),
-  weather_city text not null default 'komotini',
+  weather_city text not null default 'thessaloniki',
   is_owner boolean not null default false,
   push_subscriptions jsonb not null default '[]'::jsonb,
   last_reminder_sent_date date,
@@ -85,7 +85,7 @@ alter table public.app_settings add column if not exists push_subscriptions json
 alter table public.app_settings add column if not exists cron_secret text;
 alter table public.profiles add column if not exists avatar_icon text not null default 'sprout';
 alter table public.profiles add column if not exists reminder_hour smallint not null default 18;
-alter table public.profiles add column if not exists weather_city text not null default 'komotini';
+alter table public.profiles add column if not exists weather_city text not null default 'thessaloniki';
 
 create index if not exists plants_profile_next_check_idx
   on public.plants (profile_id, next_check_date);

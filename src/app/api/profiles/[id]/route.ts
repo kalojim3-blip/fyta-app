@@ -124,7 +124,7 @@ export async function PATCH(req: Request, context: RouteContext) {
     if (body.weather_city !== undefined) {
       if (!isValidWeatherCityInput(body.weather_city)) {
         return NextResponse.json(
-          { error: "Επιλέξτε έγκυρη πόλη καιρού (Κομοτηνή, Θεσσαλονίκη ή Αθήνα)." },
+          { error: "Επιλέξτε έγκυρη πόλη καιρού (Θεσσαλονίκη, Αθήνα ή Κομοτηνή)." },
           { status: 400 }
         );
       }

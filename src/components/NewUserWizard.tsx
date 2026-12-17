@@ -28,7 +28,6 @@ import {
   DEFAULT_PROFILE_AVATAR,
   DEFAULT_PROFILE_THEME,
   DEFAULT_REMINDER_HOUR,
-  DEFAULT_WEATHER_CITY,
   formatReminderHourLabel,
   getWeatherCityOption,
   PROFILE_AVATAR_ICON_OPTIONS,
@@ -101,7 +100,7 @@ export function NewUserWizard({
   // Βήμα 3: Ειδοποιήσεις & Πόλη καιρού
   const [notifChoice, setNotifChoice] = useState<NotificationChoice>("email");
   const [reminderHour, setReminderHour] = useState<number>(DEFAULT_REMINDER_HOUR);
-  const [weatherCity, setWeatherCity] = useState<WeatherCity>(DEFAULT_WEATHER_CITY);
+  const [weatherCity, setWeatherCity] = useState<WeatherCity | "">("");
   const [email, setEmail] = useState("");
   const [notifError, setNotifError] = useState<string | null>(null);
   const [pushSupported, setPushSupported] = useState(false);
@@ -273,6 +272,10 @@ export function NewUserWizard({
         return;
       }
     }
+    if (!weatherCity) {
+      setNotifError("Διάλεξε την πόλη σου για να συνεχίσεις.");
+      return;
+    }
     setTheme(selectedTheme);
     goToStep(4, "next");
   };
@@ -289,6 +292,12 @@ export function NewUserWizard({
   const handleCreateProfile = async () => {
     if (!confirmedPin) {
       goToStep(2, "prev");
+      return;
+    }
+
+    if (!weatherCity) {
+      goToStep(3, "prev");
+      setNotifError("Διάλεξε την πόλη σου για να συνεχίσεις.");
       return;
     }
 
@@ -336,7 +345,7 @@ export function NewUserWizard({
   const animClass = direction === "next" ? "animate-wrapped-next" : "animate-wrapped-prev";
 
   const hourLabel = formatReminderHourLabel(reminderHour);
-  const weatherCityLabel = getWeatherCityOption(weatherCity).label;
+  const weatherCityLabel = weatherCity ? getWeatherCityOption(weatherCity).label : "";
   const notifSummaryLabel =
     notifChoice === "email"
       ? `Email (${hourLabel}): ${email.trim()} · Καιρός: ${weatherCityLabel}`
@@ -754,13 +763,16 @@ export function NewUserWizard({
                 <select
                   id="wizard-weather-city"
                   value={weatherCity}
-                  onChange={(e) => setWeatherCity(resolveWeatherCity(e.target.value))}
+                  onChange={(e) => {
+                    setNotifError(null);
+                    setWeatherCity(e.target.value ? resolveWeatherCity(e.target.value) : "");
+                  }}
                   className="ghibli-input min-h-[46px] w-full bg-[var(--surface-card)] px-3 text-xs font-bold"
                 >
+                  <option value="">— Διάλεξε την πόλη σου —</option>
                   {WEATHER_CITY_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
-                      {opt.isDefault ? " (Προεπιλογή)" : ""}
                     </option>
                   ))}
                 </select>

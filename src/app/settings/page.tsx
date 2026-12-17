@@ -1,16 +1,19 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   Bell,
   BellOff,
   Check,
   CheckCircle2,
+  ChevronRight,
   Clock,
   Eye,
   EyeOff,
   KeyRound,
   Lock,
+  Luggage,
   Mail,
   MapPin,
   Music,
@@ -138,7 +141,7 @@ export default function SettingsPage() {
   const [newProfilePin, setNewProfilePin] = useState("");
   const [newColor, setNewColor] = useState<ProfileAvatarColor>(DEFAULT_PROFILE_THEME);
   const [newAvatar, setNewAvatar] = useState<ProfileAvatarIcon>(DEFAULT_PROFILE_AVATAR);
-  const [newWeatherCity, setNewWeatherCity] = useState<WeatherCity>(DEFAULT_WEATHER_CITY);
+  const [newWeatherCity, setNewWeatherCity] = useState<WeatherCity | "">("");
   const [addingProfile, setAddingProfile] = useState(false);
   const [manageMsg, setManageMsg] = useState<string | null>(null);
   const [manageErr, setManageErr] = useState<string | null>(null);
@@ -375,6 +378,10 @@ export default function SettingsPage() {
       setManageErr("Το PIN του νέου προφίλ πρέπει να έχει 4 ψηφία.");
       return;
     }
+    if (!newWeatherCity) {
+      setManageErr("Διάλεξε πόλη για το νέο προφίλ.");
+      return;
+    }
 
     setAddingProfile(true);
     try {
@@ -404,7 +411,7 @@ export default function SettingsPage() {
       setNewProfilePin("");
       setNewColor(DEFAULT_PROFILE_THEME);
       setNewAvatar(DEFAULT_PROFILE_AVATAR);
-      setNewWeatherCity(DEFAULT_WEATHER_CITY);
+      setNewWeatherCity("");
       setShowAddProfile(false);
       setManageMsg(`Προστέθηκε το προφίλ «${data.profile.name}»!`);
       await Promise.all([loadProfiles(), refreshAuth()]);
@@ -1040,6 +1047,29 @@ export default function SettingsPage() {
         </div>
       </section>
 
+      {/* 1γ. Οδηγός Διακοπών */}
+      <section className="ghibli-card p-4">
+        <Link
+          href="/vacation"
+          className="flex items-center justify-between gap-3 transition active:translate-y-0.5"
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-[var(--btn-primary-border)]/45 bg-[var(--surface-tinted)] text-[var(--btn-primary-bg)]">
+              <Luggage className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="font-display text-base font-extrabold text-[var(--ink-primary)]">
+                Οδηγός Διακοπών
+              </h2>
+              <p className="text-xs font-medium text-[var(--ink-secondary)]">
+                Έτοιμο μήνυμα ποτίσματος ανά ημέρα για όποιον προσέχει τα φυτά σας
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="h-5 w-5 shrink-0 text-[var(--btn-primary-bg)]" />
+        </Link>
+      </section>
+
       {/* 2. Καθημερινές ειδοποιήσεις */}
       <section className="ghibli-card space-y-3 p-4">
         <div className="flex items-center gap-2">
@@ -1135,7 +1165,6 @@ export default function SettingsPage() {
               {WEATHER_CITY_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
-                  {opt.isDefault ? " (Προεπιλογή)" : ""}
                 </option>
               ))}
             </select>
@@ -1327,13 +1356,18 @@ export default function SettingsPage() {
                 <select
                   id="new-profile-weather-city"
                   value={newWeatherCity}
-                  onChange={(e) => setNewWeatherCity(resolveWeatherCity(e.target.value))}
+                  onChange={(e) => {
+                    setManageErr(null);
+                    setNewWeatherCity(
+                      e.target.value ? resolveWeatherCity(e.target.value) : ""
+                    );
+                  }}
                   className="ghibli-input min-h-[44px] w-full bg-[var(--surface-card)] px-3 text-xs font-bold"
                 >
+                  <option value="">— Διάλεξε πόλη —</option>
                   {WEATHER_CITY_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
-                      {opt.isDefault ? " (Προεπιλογή)" : ""}
                     </option>
                   ))}
                 </select>

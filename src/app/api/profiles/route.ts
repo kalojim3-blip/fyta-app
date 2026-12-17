@@ -104,7 +104,7 @@ export async function POST(req: Request) {
     const reminderHour = normalizeReminderHour(body.reminder_hour);
     if (body.weather_city !== undefined && !isValidWeatherCityInput(body.weather_city)) {
       return NextResponse.json(
-        { error: "Επιλέξτε μία από τις διαθέσιμες πόλεις (Κομοτηνή, Θεσσαλονίκη, Αθήνα)." },
+        { error: "Επιλέξτε μία από τις διαθέσιμες πόλεις (Θεσσαλονίκη, Αθήνα, Κομοτηνή)." },
         { status: 400 }
       );
     }

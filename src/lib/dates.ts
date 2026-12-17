@@ -78,6 +78,43 @@ export function formatGreekDate(dateOrIso: string): string {
 }
 
 /**
+ * Μορφοποιεί ημερομηνία YYYY-MM-DD ή ISO string σύντομα στα Ελληνικά (π.χ. 18 Δεκ).
+ */
+export function formatGreekShortDate(dateOrIso: string): string {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(dateOrIso)
+    ? new Date(`${dateOrIso}T12:00:00Z`)
+    : new Date(dateOrIso);
+
+  if (Number.isNaN(date.getTime())) return dateOrIso;
+
+  return new Intl.DateTimeFormat("el-GR", {
+    timeZone: ATHENS_TZ,
+    day: "numeric",
+    month: "short",
+  }).format(date);
+}
+
+/**
+ * Μορφοποιεί ημερομηνία YYYY-MM-DD με ημέρα εβδομάδας στα Ελληνικά (π.χ. Παρασκευή, 18 Δεκ).
+ */
+export function formatGreekWeekdayDate(dateStr: string): string {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
+    ? new Date(`${dateStr}T12:00:00Z`)
+    : new Date(dateStr);
+
+  if (Number.isNaN(date.getTime())) return dateStr;
+
+  const formatted = new Intl.DateTimeFormat("el-GR", {
+    timeZone: ATHENS_TZ,
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+  }).format(date);
+
+  return formatted.charAt(0).toLocaleUpperCase("el-GR") + formatted.slice(1);
+}
+
+/**
  * Μορφοποιεί ημερομηνία και ώρα στα Ελληνικά (π.χ. 14 Δεκ, 09:30).
  */
 export function formatGreekDateTime(iso: string): string {

@@ -235,7 +235,7 @@ export const REMINDER_HOUR_OPTIONS: ReadonlyArray<{
 
 export type WeatherCity = "komotini" | "thessaloniki" | "athens";
 
-export const DEFAULT_WEATHER_CITY: WeatherCity = "komotini";
+export const DEFAULT_WEATHER_CITY: WeatherCity = "thessaloniki";
 
 export interface WeatherCityOption {
   value: WeatherCity;
@@ -247,13 +247,6 @@ export interface WeatherCityOption {
 
 export const WEATHER_CITY_OPTIONS: ReadonlyArray<WeatherCityOption> = [
   {
-    value: "komotini",
-    label: "Κομοτηνή",
-    lat: 41.1192,
-    lon: 25.4054,
-    isDefault: true,
-  },
-  {
     value: "thessaloniki",
     label: "Θεσσαλονίκη",
     lat: 40.6401,
@@ -264,6 +257,12 @@ export const WEATHER_CITY_OPTIONS: ReadonlyArray<WeatherCityOption> = [
     label: "Αθήνα",
     lat: 37.9838,
     lon: 23.7275,
+  },
+  {
+    value: "komotini",
+    label: "Κομοτηνή",
+    lat: 41.1192,
+    lon: 25.4054,
   },
 ];
 

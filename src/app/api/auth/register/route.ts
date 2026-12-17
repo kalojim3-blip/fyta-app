@@ -16,6 +16,7 @@ import {
 } from "@/lib/notifications";
 import {
   insertProfileSafely,
+  isValidWeatherCityInput,
   loadProfilesState,
   normalizeAvatarColor,
   normalizeAvatarIcon,
@@ -75,6 +76,12 @@ export async function POST(req: Request) {
     const avatarIcon = normalizeAvatarIcon(body.avatar_icon);
     const avatarColor = normalizeAvatarColor(body.avatar_color);
     const reminderHour = normalizeReminderHour(body.reminder_hour);
+    if (!isValidWeatherCityInput(body.weather_city)) {
+      return NextResponse.json(
+        { error: "Επιλέξτε την πόλη σας (Θεσσαλονίκη, Αθήνα ή Κομοτηνή)." },
+        { status: 400 }
+      );
+    }
     const weatherCity = normalizeWeatherCity(body.weather_city);
     const validPush = sanitizePushSubscription(body.pushSubscription);
 

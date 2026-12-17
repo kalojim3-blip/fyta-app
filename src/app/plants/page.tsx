@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, Home, Loader2, MapPin, Plus, Search } from "lucide-react";
+import { ChevronRight, Home, Loader2, Luggage, MapPin, Plus, Search } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
 import { CartoonPlantIcon } from "@/components/GhibliScene";
 import { formatGreekDate } from "@/lib/dates";
@@ -71,6 +71,26 @@ export default function PlantsListPage() {
           Προσθήκη
         </Link>
       </header>
+
+      <Link
+        href="/vacation"
+        className="ghibli-card mb-4 flex items-center justify-between gap-3 bg-[var(--surface-tinted)] p-3.5 transition active:translate-y-0.5"
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-[var(--btn-primary-border)]/45 bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] shadow-xs">
+            <Luggage className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <p className="font-display text-sm font-extrabold text-[var(--ink-primary)]">
+              Οδηγός Διακοπών
+            </p>
+            <p className="truncate text-xs font-medium text-[var(--ink-secondary)]">
+              Φεύγετε διακοπές; Φτιάξτε έτοιμο οδηγό ποτίσματος με 1 πάτημα
+            </p>
+          </div>
+        </div>
+        <ChevronRight className="h-5 w-5 shrink-0 text-[var(--btn-primary-bg)]" />
+      </Link>
 
       {/* Αναζήτηση & φίλτρο θέσης */}
       <div className="mb-4 space-y-2.5">

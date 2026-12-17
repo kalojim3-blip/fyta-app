@@ -31,6 +31,7 @@ const ALL_SCREENS: LuffyScreen[] = [
   "plants_list",
   "plant_detail",
   "plant_edit",
+  "vacation",
   "settings",
   "login_profiles",
   "login_pin",
@@ -60,7 +61,7 @@ const ALL_STATES: LuffyState[] = [
 ];
 
 describe("Luffy roaming assistant logic, 60fps brain & sounds", () => {
-  it("provides non-empty Greek hints for all 17 screens and infers routes cleanly", () => {
+  it("provides non-empty Greek hints for all 18 screens and infers routes cleanly", () => {
     for (const screen of ALL_SCREENS) {
       const hints = LUFFY_SCREEN_HINTS[screen];
       expect(hints.length).toBeGreaterThanOrEqual(2);
@@ -76,6 +77,7 @@ describe("Luffy roaming assistant logic, 60fps brain & sounds", () => {
     expect(inferLuffyScreenFromPath("/plants/new")).toBe("wizard_0");
     expect(inferLuffyScreenFromPath("/plants/abc-123")).toBe("plant_detail");
     expect(inferLuffyScreenFromPath("/plants/abc-123/edit")).toBe("plant_edit");
+    expect(inferLuffyScreenFromPath("/vacation")).toBe("vacation");
     expect(inferLuffyScreenFromPath("/settings")).toBe("settings");
   });
 
