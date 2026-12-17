@@ -41,7 +41,7 @@ describe("Profile themes (6 themes)", () => {
     expect(byKey.witcher.hasMusic).toBe(true);
     expect(byKey.witcher.isDark).toBe(true);
     expect(byKey.witcher.label).toBe("Witcher");
-    expect(byKey.witcher.musicLabel).toBe("Μουσική Velen");
+    expect(byKey.witcher.musicLabel).toBe("Fields of Ard Skellig");
   });
 
   it("resolves valid themes ignoring whitespace and casing", () => {

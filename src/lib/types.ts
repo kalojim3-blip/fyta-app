@@ -125,9 +125,9 @@ export const PROFILE_AVATAR_OPTIONS: ReadonlyArray<{
   {
     value: "witcher",
     label: "Witcher",
-    subtitle: "Σκοτεινή ατμόσφαιρα Witcher 3 με μελαγχολική μουσική Velen",
+    subtitle: "Σκοτεινή ατμόσφαιρα Witcher 3 με μουσική Fields of Ard Skellig",
     hasMusic: true,
-    musicLabel: "Μουσική Velen",
+    musicLabel: "Fields of Ard Skellig",
     isDark: true,
     gradient: "from-[#2A0B18] via-[#4F1024] to-[#1D1229]",
     themeColor: "#2A0B18",

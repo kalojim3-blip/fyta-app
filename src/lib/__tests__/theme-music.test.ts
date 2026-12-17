@@ -48,6 +48,9 @@ describe("Theme music synthesizer", () => {
         expect(data.spectral.some((note) => note !== null)).toBe(true);
       }
     }
+
+    expect(THEME_TRACK_META.witcher.title).toBe("Fields of Ard Skellig");
+    expect(THEME_TRACK_DATA.witcher.stepsPerLoop).toBe(96);
   });
 
   it("handles SSR / Node environments gracefully without throwing", () => {
