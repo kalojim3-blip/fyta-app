@@ -7,9 +7,11 @@ import {
 } from "@/components/DeferredEnhancements";
 import { PwaRegister } from "@/components/PwaRegister";
 import { ALL_FONT_VARIABLES } from "@/lib/fonts";
+import { getAppBaseUrl } from "@/lib/notifications";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(getAppBaseUrl()),
   title: "Τα Φυτά μου",
   description: "Προσωπικός βοηθός ποτίσματος και φροντίδας φυτών",
   manifest: "/manifest.webmanifest",

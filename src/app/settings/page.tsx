@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
 import { GhibliHeaderBackdrop, ThemePreviewSwatch } from "@/components/GhibliScene";
+import { InviteFriendCard } from "@/components/InviteFriendCard";
 import { LuffyDisneyCanvas } from "@/components/LuffyDisneyCanvas";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
 import { formatGreekDate } from "@/lib/dates";
@@ -747,6 +748,15 @@ export default function SettingsPage() {
           Για να ενεργοποιηθούν τα πολλαπλά προφίλ και τα προσωπικά email, χρειάζεται η
           σύντομη ενημέρωση βάσης στη Supabase.
         </div>
+      )}
+
+      {/* 0. Προσκάλεσε έναν φίλο (πάνω-πάνω για άμεση πρόσβαση) */}
+      {profilesSchemaReady && activeProfile && (
+        <InviteFriendCard
+          inviterName={activeProfile.name}
+          profilesCount={profilesList.length}
+          maxProfiles={maxProfiles}
+        />
       )}
 
       {/* 1. Το Προφίλ μου & Θέμα εμφάνισης */}

@@ -7,6 +7,7 @@ export type LuffyScreen =
   | "plant_edit"
   | "vacation"
   | "settings"
+  | "invite"
   | "login_profiles"
   | "login_pin"
   | "register_wizard"
@@ -82,6 +83,12 @@ export const LUFFY_SCREEN_HINTS: Record<LuffyScreen, readonly string[]> = {
     "Εδώ διαλέγετε το αγαπημένο σας θέμα εμφάνισης, email και ήχους μου!",
     "Μπορείτε να φτιάξετε έως 5 ξεχωριστά προφίλ με δικά τους φυτά.",
     "Ενεργοποιήστε τις ειδοποιήσεις και διαλέξτε όποια ώρα σας βολεύει κάθε μέρα.",
+    "Θέλετε παρέα στον κήπο; Πατήστε «Προσκάλεσε έναν φίλο» πάνω-πάνω στις Ρυθμίσεις!",
+  ],
+  invite: [
+    "Γουφ! Καλώς ήρθες στο FytaApp! Σε περιμένω μέσα στον κήπο!",
+    "Με λίγα απλά βήματα θα έχεις το δικό σου προφίλ και υπενθυμίσεις για κάθε φυτό!",
+    "Πάμε να γνωρίσουμε τα φυτά σου — είμαι ο Luffy, ο βοηθός του κήπου!",
   ],
   login_profiles: [
     "Γουφ! Διαλέξτε το προφίλ σας ή πατήστε «Νέος χρήστης» για να φτιάξετε δικό σας!",
@@ -207,6 +214,7 @@ export function inferLuffyScreenFromPath(pathname: string): LuffyScreen {
   if (pathname.startsWith("/plants/")) return "plant_detail";
   if (pathname === "/vacation") return "vacation";
   if (pathname === "/settings") return "settings";
+  if (pathname === "/invite" || pathname.startsWith("/invite/")) return "invite";
   return "today_due";
 }
 

@@ -11,6 +11,8 @@ import { PinScreen } from "./PinScreen";
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const { auth, refreshAuth } = useAppContext();
   const pathname = usePathname();
+  const isInviteRoute =
+    pathname === "/invite" || pathname.startsWith("/invite/");
 
   if (auth.loading) {
     return (
@@ -60,11 +62,11 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     return <PinScreen mode="setup" profiles={[]} onSuccess={refreshAuth} />;
   }
 
-  if (!auth.authenticated) {
+  if (!auth.authenticated && !isInviteRoute) {
     return <PinScreen mode="login" profiles={auth.profiles} onSuccess={refreshAuth} />;
   }
 
-  const isFullScreenWizard = pathname === "/plants/new";
+  const isFullScreenWizard = pathname === "/plants/new" || isInviteRoute;
 
   return (
     <div className={isFullScreenWizard ? "min-h-dvh" : "min-h-dvh pb-24"}>

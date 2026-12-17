@@ -43,6 +43,8 @@ import {
 
 interface NewUserWizardProps {
   existingProfiles: ProfileLoginOption[];
+  inviterName?: string;
+  fromInvite?: boolean;
   onCancel: () => void;
   onSuccess: () => Promise<void> | void;
 }
@@ -71,6 +73,8 @@ function isEmailValidFormat(raw: string): boolean {
 
 export function NewUserWizard({
   existingProfiles,
+  inviterName,
+  fromInvite = false,
   onCancel,
   onSuccess,
 }: NewUserWizardProps) {
@@ -405,6 +409,16 @@ export function NewUserWizard({
               <div className="ghibli-hero relative overflow-hidden p-5 text-center">
                 <GhibliHeaderBackdrop theme={theme} />
                 <div className="relative z-10 flex flex-col items-center">
+                  {fromInvite && (
+                    <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-white/60 bg-white/25 px-3.5 py-1 text-xs font-extrabold text-white">
+                      <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        {inviterName
+                          ? `Ο/Η ${inviterName} σε προσκάλεσε στο FytaApp!`
+                          : "Καλώς ήρθες στο FytaApp!"}
+                      </span>
+                    </div>
+                  )}
                   <div className="mb-2.5 flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-white/60 bg-white/25">
                     <User className="h-7 w-7 text-white" />
                   </div>

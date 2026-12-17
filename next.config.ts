@@ -4,6 +4,9 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
+  outputFileTracingIncludes: {
+    "/api/invite/og": ["./src/assets/fonts/*", "./public/icons/icon-192.png"],
+  },
   async headers() {
     return [
       {

@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { sendNotification, setVapidDetails } from "web-push";
 import { diffDays, getAthensToday } from "./dates";
 import { isGmailConfigured, sendViaGmailSmtp } from "./gmail-smtp";
+import { sanitizeInviterName } from "./invite";
 import { getDistinctRoomBadge } from "./rooms";
 import {
   DEFAULT_REMINDER_HOUR,
@@ -775,6 +776,109 @@ export async function notifyAdminProfileLimitReached(params: {
     return {
       ok: false,
       error: "Αποτυχία αποστολής ενημερωτικού email ορίου προφίλ.",
+    };
+  }
+}
+
+export function buildInviteFullAlertEmail(params: {
+  inviterName?: string | null;
+  totalProfiles: number;
+  maxProfiles: number;
+  profileNames: string[];
+  appUrl: string;
+}): { subject: string; html: string; text: string } {
+  const safeAppUrl = escapeHtml(params.appUrl);
+  const cleanInviter = sanitizeInviterName(params.inviterName);
+  const safeInviter = escapeHtml(cleanInviter);
+  const countLabel = `${params.totalProfiles}/${params.maxProfiles}`;
+  const cleanNames = params.profileNames
+    .map((n) => n.trim())
+    .filter((n) => n.length > 0);
+
+  const subject = `FytaApp — Φίλος προσπάθησε να γραφτεί (${countLabel} προφίλ γεμάτα)`;
+
+  const inviterText = cleanInviter
+    ? `μέσω πρόσκλησης από «${cleanInviter}»`
+    : "μέσω συνδέσμου πρόσκλησης";
+
+  const text = [
+    "Γεια σου Δημήτρη!",
+    "",
+    `Κάποιος φίλος άνοιξε σύνδεσμο πρόσκλησης (${inviterText}), αλλά όλες οι θέσεις είναι γεμάτες (${countLabel} προφίλ).`,
+    ...(cleanNames.length > 0 ? [`Ενεργά προφίλ: ${cleanNames.join(", ")}`] : []),
+    "",
+    "Αν θέλεις να μπει νέο άτομο, μπορείς να ελευθερώσεις ένα παλιό προφίλ από τις Ρυθμίσεις.",
+    "",
+    `Άνοιγμα εφαρμογής: ${params.appUrl}`,
+  ].join("\n");
+
+  const listHtml = cleanNames
+    .map(
+      (name) =>
+        `<li style="margin:4px 0;color:#1F2923;font-weight:600;">${escapeHtml(name)}</li>`
+    )
+    .join("");
+
+  const inviterHtml = cleanInviter
+    ? `μέσω πρόσκλησης από <strong>«${safeInviter}»</strong>`
+    : "μέσω συνδέσμου πρόσκλησης";
+
+  const html = `<!doctype html>
+<html lang="el">
+  <body style="margin:0;padding:0;background:#F4F6F5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1F2923;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:24px 12px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#FFFFFF;border-radius:20px;overflow:hidden;border:1px solid #E4E0D6;">
+            <tr>
+              <td style="background:linear-gradient(135deg,#065F46,#059669);padding:24px;color:#FFFFFF;">
+                <p style="margin:0;font-size:12px;opacity:0.85;">Ειδοποίηση διαχειριστή (${countLabel} προφίλ)</p>
+                <h1 style="margin:6px 0 0;font-size:21px;line-height:1.35;">Κάποιος φίλος θέλει να γραφτεί στο FytaApp</h1>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:22px 24px;font-size:15px;line-height:1.6;">
+                <p style="margin:0 0 12px;">Νέος χρήστης πάτησε τον σύνδεσμο ${inviterHtml}, αλλά έχουν ήδη συμπληρωθεί και οι <strong>${params.maxProfiles} διαθέσιμες θέσεις</strong>.</p>
+                ${
+                  listHtml
+                    ? `<div style="margin:14px 0;padding:12px 16px;border-radius:14px;background:#FAF9F5;border:1px solid #E4E0D6;"><p style="margin:0 0 6px;font-size:13px;color:#4B5563;font-weight:700;">Ενεργά προφίλ (${countLabel}):</p><ul style="margin:0;padding-left:18px;font-size:14px;">${listHtml}</ul></div>`
+                    : ""
+                }
+                <p style="margin:0 0 16px;color:#4B5563;font-size:14px;">Αν θέλεις να μπει νέο άτομο, μπορείς να διαχειριστείς τα προφίλ μέσα από τις Ρυθμίσεις.</p>
+                <div style="margin-top:18px;text-align:center;">
+                  <a href="${safeAppUrl}" style="display:inline-block;background:#059669;color:#FFFFFF;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:12px;">Άνοιγμα εφαρμογής</a>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+  return { subject, html, text };
+}
+
+export async function notifyAdminInviteLinkWhenFull(params: {
+  inviterName?: string | null;
+  totalProfiles: number;
+  maxProfiles: number;
+  profileNames: string[];
+}): Promise<EmailSendResult> {
+  try {
+    const emailContent = buildInviteFullAlertEmail({
+      ...params,
+      appUrl: getAppBaseUrl(),
+    });
+    return await sendReminderEmail({
+      to: ADMIN_CAPACITY_ALERT_EMAIL,
+      ...emailContent,
+    });
+  } catch {
+    return {
+      ok: false,
+      error: "Αποτυχία αποστολής ενημερωτικού email για γεμάτα προφίλ.",
     };
   }
 }
