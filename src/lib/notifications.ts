@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { sendNotification, setVapidDetails } from "web-push";
 import { diffDays, getAthensToday } from "./dates";
 import { isGmailConfigured, sendViaGmailSmtp } from "./gmail-smtp";
+import { getDistinctRoomBadge } from "./rooms";
 import {
   DEFAULT_REMINDER_HOUR,
   formatReminderHourLabel,
@@ -173,6 +174,7 @@ export function buildDuePlantReminders(
       now
     );
 
+    const roomBadge = getDistinctRoomBadge(plant.location, plant.room);
     due.push({
       id: plant.id,
       name: plant.name,
@@ -181,7 +183,9 @@ export function buildDuePlantReminders(
       waterDisplay: plan.waterDisplay,
       amountMl: plan.amountMl,
       drainageTip: plan.drainageTip,
-      locationLabel: LOCATION_LABELS[plant.location],
+      locationLabel: roomBadge
+        ? `${LOCATION_LABELS[plant.location]} · ${roomBadge}`
+        : LOCATION_LABELS[plant.location],
       potSizeLabel: POT_SIZE_LABELS[plant.pot_size],
       hasDrainage: plant.has_drainage,
     });

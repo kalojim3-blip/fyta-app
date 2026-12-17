@@ -124,10 +124,10 @@ export const PROFILE_AVATAR_OPTIONS: ReadonlyArray<{
   },
   {
     value: "witcher",
-    label: "Νύχτα του Γητευτή",
-    subtitle: "Σκοτεινή gothic νύχτα (Witcher 3) με απόκοσμη μουσική",
+    label: "Witcher",
+    subtitle: "Σκοτεινή ατμόσφαιρα Witcher 3 με μελαγχολική μουσική Velen",
     hasMusic: true,
-    musicLabel: "Gothic Νύχτα",
+    musicLabel: "Μουσική Velen",
     isDark: true,
     gradient: "from-[#2A0B18] via-[#4F1024] to-[#1D1229]",
     themeColor: "#2A0B18",
@@ -352,6 +352,7 @@ export interface PlantRow {
   has_drainage: boolean;
   pot_material: PotMaterial;
   location: PlantLocation;
+  room?: string | null;
   care_profile?: PlantCareProfile | null;
   interval_adjustment_days: number;
   last_watered_at: string | null;
@@ -389,6 +390,14 @@ export interface PlantWithMeta extends PlantRow {
   days_until_check: number;
   is_due_today: boolean;
   is_overdue: boolean;
+}
+
+export interface PlantUndoSnapshot {
+  plantId: string;
+  logId: string | null;
+  previousLastWateredAt: string | null;
+  previousNextCheckDate: string;
+  previousIntervalAdjustmentDays: number;
 }
 
 export const POT_SIZE_OPTIONS: ReadonlyArray<{

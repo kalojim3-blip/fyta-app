@@ -1,6 +1,6 @@
 "use client";
 
-import React, { use, useCallback, useEffect, useState } from "react";
+import React, { use, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -10,6 +10,7 @@ import {
   Droplets,
   Edit3,
   History,
+  Home,
   Loader2,
   MapPin,
   RefreshCw,
@@ -18,9 +19,12 @@ import {
 } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
 import { CartoonPlantIcon, GhibliHeaderBackdrop } from "@/components/GhibliScene";
+import { UndoToast } from "@/components/UndoToast";
 import { formatGreekDate, formatGreekDateTime } from "@/lib/dates";
+import { getDistinctRoomBadge } from "@/lib/rooms";
 import {
   LOCATION_LABELS,
+  PlantUndoSnapshot,
   PlantWithMeta,
   POT_MATERIAL_LABELS,
   POT_SIZE_LABELS,
@@ -42,15 +46,46 @@ export default function PlantDetailPage({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [recalculating, setRecalculating] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [undoBusy, setUndoBusy] = useState(false);
+  const [toastState, setToastState] = useState<{
+    message: string;
+    undoSnapshots: PlantUndoSnapshot[] | null;
+  } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const plant = cachedPlant ?? fetchedPlant;
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 3500);
-  };
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToastState(null);
+  }, []);
+
+  const showToast = useCallback(
+    (msg: string, undoSnapshots: PlantUndoSnapshot[] | null = null) => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+      setToastState({ message: msg, undoSnapshots });
+      const duration = undoSnapshots && undoSnapshots.length > 0 ? 8000 : 3500;
+      toastTimerRef.current = setTimeout(() => {
+        setToastState(null);
+        toastTimerRef.current = null;
+      }, duration);
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   const loadPlant = useCallback(async () => {
     if (!cachedPlant) {
@@ -99,6 +134,7 @@ export default function PlantDetailPage({
       });
       const data = (await res.json()) as {
         plant?: PlantWithMeta;
+        undoSnapshot?: PlantUndoSnapshot;
         message?: string;
         error?: string;
       };
@@ -108,7 +144,10 @@ export default function PlantDetailPage({
       }
       setFetchedPlant(data.plant);
       upsertPlant(data.plant);
-      showToast(data.message || "Καταγράφηκε!");
+      showToast(
+        data.message || "Καταγράφηκε!",
+        data.undoSnapshot ? [data.undoSnapshot] : null
+      );
     } catch {
       showToast("Πρόβλημα σύνδεσης.");
     } finally {
@@ -125,6 +164,7 @@ export default function PlantDetailPage({
       });
       const data = (await res.json()) as {
         plant?: PlantWithMeta;
+        undoSnapshot?: PlantUndoSnapshot;
         message?: string;
         error?: string;
       };
@@ -134,7 +174,10 @@ export default function PlantDetailPage({
       }
       setFetchedPlant(data.plant);
       upsertPlant(data.plant);
-      showToast(data.message || "Μετατέθηκε ο έλεγχος.");
+      showToast(
+        data.message || "Μετατέθηκε ο έλεγχος.",
+        data.undoSnapshot ? [data.undoSnapshot] : null
+      );
     } catch {
       showToast("Πρόβλημα σύνδεσης.");
     } finally {
@@ -187,6 +230,36 @@ export default function PlantDetailPage({
     }
   };
 
+  const handleUndo = async () => {
+    const snapshots = toastState?.undoSnapshots;
+    if (!snapshots || snapshots.length === 0 || undoBusy) return;
+    setUndoBusy(true);
+    try {
+      const res = await fetch("/api/plants/undo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ snapshots }),
+      });
+      const data = (await res.json()) as {
+        plants?: PlantWithMeta[];
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.plants || data.plants.length === 0) {
+        showToast(data.error || "Δεν ήταν δυνατή η αναίρεση.");
+        return;
+      }
+      const restored = data.plants[0];
+      setFetchedPlant(restored);
+      upsertPlant(restored);
+      showToast(data.message || "Η ενέργεια αναιρέθηκε!");
+    } catch {
+      showToast("Πρόβλημα σύνδεσης.");
+    } finally {
+      setUndoBusy(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex min-h-[60dvh] items-center justify-center">
@@ -212,6 +285,8 @@ export default function PlantDetailPage({
       </div>
     );
   }
+
+  const roomBadge = getDistinctRoomBadge(plant.location, plant.room);
 
   return (
     <div className="space-y-4 px-4 pt-4 pb-6">
@@ -241,12 +316,6 @@ export default function PlantDetailPage({
           </button>
         </div>
       </header>
-
-      {toast && (
-        <div className="ghibli-soft-box border-2 border-[var(--btn-primary-border)]/40 bg-[var(--surface-tinted)] px-4 py-3 text-sm font-bold text-[var(--ink-primary)]">
-          {toast}
-        </div>
-      )}
 
       {confirmDelete && (
         <div className="ghibli-card space-y-3 border-[var(--accent-warm)] bg-[var(--accent-warm-soft)] p-4">
@@ -295,6 +364,7 @@ export default function PlantDetailPage({
                 </h1>
                 <p className="text-xs font-semibold text-white/95">
                   {plant.plan.profileLabel}
+                  {roomBadge ? ` · ${roomBadge}` : ""}
                 </p>
               </div>
               {plant.is_due_today ? (
@@ -321,6 +391,7 @@ export default function PlantDetailPage({
                   <h1 className="font-display text-2xl font-extrabold">{plant.name}</h1>
                   <p className="text-xs font-semibold text-white/90">
                     {plant.plan.profileLabel}
+                    {roomBadge ? ` · ${roomBadge}` : ""}
                   </p>
                 </div>
               </div>
@@ -478,6 +549,17 @@ export default function PlantDetailPage({
               {LOCATION_LABELS[plant.location]}
             </dd>
           </div>
+          {plant.room && (
+            <div className="ghibli-soft-box col-span-2 p-3">
+              <dt className="text-xs font-medium text-[var(--ink-secondary)]">
+                Δωμάτιο / Σημείο
+              </dt>
+              <dd className="mt-0.5 inline-flex items-center gap-1.5 font-bold text-[var(--ink-primary)]">
+                <Home className="h-3.5 w-3.5 text-[var(--btn-primary-bg)]" />
+                {plant.room}
+              </dd>
+            </div>
+          )}
         </dl>
       </section>
 
@@ -527,6 +609,14 @@ export default function PlantDetailPage({
           </ul>
         )}
       </section>
+
+      <UndoToast
+        message={toastState?.message ?? null}
+        canUndo={Boolean(toastState?.undoSnapshots?.length)}
+        undoBusy={undoBusy}
+        onUndo={() => void handleUndo()}
+        onDismiss={dismissToast}
+      />
     </div>
   );
 }

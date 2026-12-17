@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  CheckCheck,
   ChevronRight,
   Clock,
   Droplets,
+  Home,
   Loader2,
   MapPin,
   Plus,
@@ -19,8 +21,16 @@ import {
   GhibliHeaderBackdrop,
 } from "@/components/GhibliScene";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
+import { UndoToast } from "@/components/UndoToast";
 import { formatGreekDate } from "@/lib/dates";
-import { LOCATION_LABELS, PlantWithMeta } from "@/lib/types";
+import {
+  countPlantsWithoutRoom,
+  extractPlantRooms,
+  getDistinctRoomBadge,
+  matchesRoomFilter,
+  UNASSIGNED_ROOM_FILTER,
+} from "@/lib/rooms";
+import { LOCATION_LABELS, PlantUndoSnapshot, PlantWithMeta } from "@/lib/types";
 
 export default function TodayPage() {
   const {
@@ -32,14 +42,49 @@ export default function TodayPage() {
     plantsError,
     refreshPlants,
     upsertPlant,
+    upsertPlants,
   } = useAppContext();
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toastState, setToastState] = useState<{
+    message: string;
+    undoSnapshots: PlantUndoSnapshot[] | null;
+  } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [undoBusy, setUndoBusy] = useState(false);
+  const [roomFilter, setRoomFilter] = useState<string>("all");
+  const [confirmWaterAll, setConfirmWaterAll] = useState(false);
+  const [wateringAll, setWateringAll] = useState(false);
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 3500);
-  };
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToastState(null);
+  }, []);
+
+  const showToast = useCallback(
+    (msg: string, undoSnapshots: PlantUndoSnapshot[] | null = null) => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+      setToastState({ message: msg, undoSnapshots });
+      const duration = undoSnapshots && undoSnapshots.length > 0 ? 8000 : 3500;
+      toastTimerRef.current = setTimeout(() => {
+        setToastState(null);
+        toastTimerRef.current = null;
+      }, duration);
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!plantsLoaded && !plantsLoading) {
@@ -57,6 +102,7 @@ export default function TodayPage() {
       });
       const data = (await res.json()) as {
         plant?: PlantWithMeta;
+        undoSnapshot?: PlantUndoSnapshot;
         message?: string;
         error?: string;
       };
@@ -66,7 +112,11 @@ export default function TodayPage() {
       }
 
       upsertPlant(data.plant);
-      showToast(data.message || "Ενημερώθηκε!");
+      setConfirmWaterAll(false);
+      showToast(
+        data.message || "Ενημερώθηκε!",
+        data.undoSnapshot ? [data.undoSnapshot] : null
+      );
     } catch {
       showToast("Πρόβλημα σύνδεσης.");
     } finally {
@@ -74,10 +124,91 @@ export default function TodayPage() {
     }
   };
 
+  const handleWaterAll = async (targetPlants: PlantWithMeta[]) => {
+    if (targetPlants.length === 0 || wateringAll) return;
+    setWateringAll(true);
+    try {
+      const res = await fetch("/api/plants/water-all", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plantIds: targetPlants.map((p) => p.id) }),
+      });
+      const data = (await res.json()) as {
+        plants?: PlantWithMeta[];
+        undoSnapshots?: PlantUndoSnapshot[];
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.plants) {
+        showToast(data.error || "Δεν ήταν δυνατό το μαζικό πότισμα.");
+        return;
+      }
+
+      upsertPlants(data.plants);
+      setConfirmWaterAll(false);
+      showToast(
+        data.message || `Καταγράφηκε πότισμα για ${data.plants.length} φυτά!`,
+        data.undoSnapshots ?? null
+      );
+    } catch {
+      showToast("Πρόβλημα σύνδεσης.");
+    } finally {
+      setWateringAll(false);
+    }
+  };
+
+  const handleUndo = async () => {
+    const snapshots = toastState?.undoSnapshots;
+    if (!snapshots || snapshots.length === 0 || undoBusy) return;
+    setUndoBusy(true);
+    try {
+      const res = await fetch("/api/plants/undo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ snapshots }),
+      });
+      const data = (await res.json()) as {
+        plants?: PlantWithMeta[];
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.plants) {
+        showToast(data.error || "Δεν ήταν δυνατή η αναίρεση.");
+        return;
+      }
+
+      upsertPlants(data.plants);
+      showToast(data.message || "Η ενέργεια αναιρέθηκε!");
+    } catch {
+      showToast("Πρόβλημα σύνδεσης.");
+    } finally {
+      setUndoBusy(false);
+    }
+  };
+
   const loading = !plantsLoaded && plantsLoading;
   const error = !plantsLoaded ? plantsError : null;
 
   const duePlants = plants.filter((p) => p.is_due_today);
+  const dueRooms = extractPlantRooms(duePlants);
+  const dueUnassignedCount = countPlantsWithoutRoom(duePlants);
+  const visibleDuePlants = duePlants.filter((p) =>
+    matchesRoomFilter(p, roomFilter)
+  );
+  const activeRoomName =
+    roomFilter === "all"
+      ? null
+      : roomFilter === UNASSIGNED_ROOM_FILTER
+        ? "Χωρίς δωμάτιο"
+        : roomFilter;
+
+  useEffect(() => {
+    if (roomFilter !== "all" && visibleDuePlants.length === 0) {
+      setRoomFilter("all");
+      setConfirmWaterAll(false);
+    }
+  }, [roomFilter, visibleDuePlants.length]);
+
   const upcomingPlants = plants
     .filter((p) => !p.is_due_today)
     .sort((a, b) => a.days_until_check - b.days_until_check)
@@ -138,12 +269,6 @@ export default function TodayPage() {
         </div>
       </header>
 
-      {toast && (
-        <div className="ghibli-soft-box mb-4 border-2 border-[var(--btn-primary-border)]/40 bg-[var(--surface-tinted)] px-4 py-3 text-sm font-bold text-[var(--ink-primary)] shadow-xs">
-          {toast}
-        </div>
-      )}
-
       {loading ? (
         <div className="flex flex-col items-center justify-center py-16 text-[var(--ink-secondary)]">
           <Loader2 className="h-8 w-8 animate-spin text-[var(--btn-primary-bg)]" />
@@ -187,11 +312,113 @@ export default function TodayPage() {
         <div className="space-y-6">
           {/* Φυτά που έχουν σειρά σήμερα */}
           <section>
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display text-base font-extrabold text-[var(--ink-primary)]">
                 Για έλεγχο σήμερα ({duePlants.length})
               </h2>
+              {visibleDuePlants.length >= 2 && (
+                <button
+                  type="button"
+                  disabled={wateringAll || busyId !== null}
+                  onClick={() => setConfirmWaterAll((prev) => !prev)}
+                  className="ghibli-btn-primary inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 text-xs font-extrabold disabled:opacity-60"
+                >
+                  <CheckCheck className="h-4 w-4" />
+                  <span>Ποτίστηκαν όλα</span>
+                </button>
+              )}
             </div>
+
+            {confirmWaterAll && visibleDuePlants.length >= 2 && (
+              <div className="ghibli-card mb-3.5 space-y-2.5 border-[var(--btn-primary-border)] bg-[var(--surface-tinted)] p-3.5">
+                <p className="font-display text-sm font-extrabold text-[var(--ink-primary)]">
+                  Σίγουρα ποτίστηκαν και τα {visibleDuePlants.length} φυτά
+                  {activeRoomName ? ` (${activeRoomName})` : ""};
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={wateringAll}
+                    onClick={() => setConfirmWaterAll(false)}
+                    className="ghibli-btn-surface min-h-[40px] rounded-xl text-xs font-bold"
+                  >
+                    Ακύρωση
+                  </button>
+                  <button
+                    type="button"
+                    disabled={wateringAll}
+                    onClick={() => void handleWaterAll(visibleDuePlants)}
+                    className="ghibli-btn-primary flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl text-xs font-extrabold disabled:opacity-60"
+                  >
+                    {wateringAll ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <CheckCheck className="h-4 w-4" />
+                    )}
+                    <span>Ναι, ποτίστηκαν όλα</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {dueRooms.length >= 1 && (
+              <div className="mb-3 flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRoomFilter("all");
+                    setConfirmWaterAll(false);
+                  }}
+                  className={`min-h-[34px] rounded-full px-3 text-xs font-extrabold transition ${
+                    roomFilter === "all"
+                      ? "ghibli-btn-primary"
+                      : "ghibli-btn-surface text-[var(--ink-secondary)]"
+                  }`}
+                >
+                  Όλα ({duePlants.length})
+                </button>
+                {dueRooms.map((item) => {
+                  const active =
+                    roomFilter !== "all" &&
+                    roomFilter !== UNASSIGNED_ROOM_FILTER &&
+                    roomFilter.toLocaleLowerCase("el-GR") ===
+                      item.room.toLocaleLowerCase("el-GR");
+                  return (
+                    <button
+                      key={item.room}
+                      type="button"
+                      onClick={() => {
+                        setRoomFilter(item.room);
+                        setConfirmWaterAll(false);
+                      }}
+                      className={`min-h-[34px] rounded-full px-3 text-xs font-extrabold transition ${
+                        active
+                          ? "ghibli-btn-primary"
+                          : "ghibli-btn-surface text-[var(--ink-secondary)]"
+                      }`}
+                    >
+                      {item.room} ({item.count})
+                    </button>
+                  );
+                })}
+                {dueUnassignedCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRoomFilter(UNASSIGNED_ROOM_FILTER);
+                      setConfirmWaterAll(false);
+                    }}
+                    className={`min-h-[34px] rounded-full px-3 text-xs font-extrabold transition ${
+                      roomFilter === UNASSIGNED_ROOM_FILTER
+                        ? "ghibli-btn-primary"
+                        : "ghibli-btn-surface text-[var(--ink-secondary)]"
+                    }`}
+                  >
+                    Χωρίς δωμάτιο ({dueUnassignedCount})
+                  </button>
+                )}
+              </div>
+            )}
 
             {duePlants.length === 0 ? (
               <div className="ghibli-hero relative overflow-hidden p-6 text-center">
@@ -210,9 +437,10 @@ export default function TodayPage() {
               </div>
             ) : (
               <div className="space-y-4">
-                {duePlants.map((plant) => {
-                  const isBusy = busyId === plant.id;
+                {visibleDuePlants.map((plant) => {
+                  const isBusy = busyId === plant.id || wateringAll;
                   const overdueDays = Math.abs(plant.days_until_check);
+                  const roomBadge = getDistinctRoomBadge(plant.location, plant.room);
                   return (
                     <article
                       key={plant.id}
@@ -250,6 +478,12 @@ export default function TodayPage() {
                               <MapPin className="h-3.5 w-3.5" />
                               {LOCATION_LABELS[plant.location]}
                             </span>
+                            {roomBadge && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-soft)] bg-[var(--surface-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--ink-primary)]">
+                                <Home className="h-3 w-3 text-[var(--btn-primary-bg)]" />
+                                {roomBadge}
+                              </span>
+                            )}
                             {plant.is_overdue ? (
                               <span className="rounded-full border border-black/15 bg-gradient-to-r from-[var(--accent-warm)] to-[var(--accent-warm-to)] px-2.5 py-0.5 font-extrabold text-white shadow-2xs">
                                 Καθυστέρηση {overdueDays}{" "}
@@ -330,47 +564,59 @@ export default function TodayPage() {
                 </Link>
               </div>
               <div className="space-y-2.5">
-                {upcomingPlants.map((plant) => (
-                  <Link
-                    key={plant.id}
-                    href={`/plants/${plant.id}`}
-                    className="ghibli-card flex items-center justify-between px-3.5 py-3 transition active:translate-y-0.5"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      {plant.photo_url ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={plant.photo_url}
-                          alt={plant.name}
-                          loading="lazy"
-                          decoding="async"
-                          className="h-11 w-11 shrink-0 rounded-xl border border-[var(--border-soft)] object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border-soft)] bg-[var(--surface-tinted)]">
-                          <CartoonPlantIcon className="h-7 w-7" />
+                {upcomingPlants.map((plant) => {
+                  const roomBadge = getDistinctRoomBadge(plant.location, plant.room);
+                  return (
+                    <Link
+                      key={plant.id}
+                      href={`/plants/${plant.id}`}
+                      className="ghibli-card flex items-center justify-between px-3.5 py-3 transition active:translate-y-0.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        {plant.photo_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={plant.photo_url}
+                            alt={plant.name}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-11 w-11 shrink-0 rounded-xl border border-[var(--border-soft)] object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border-soft)] bg-[var(--surface-tinted)]">
+                            <CartoonPlantIcon className="h-7 w-7" />
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="font-display truncate text-sm font-bold text-[var(--ink-primary)]">
+                            {plant.name}
+                          </p>
+                          <p className="truncate text-xs font-medium text-[var(--ink-secondary)]">
+                            {formatGreekDate(plant.next_check_date)}
+                            {roomBadge ? ` · ${roomBadge}` : ""}
+                          </p>
                         </div>
-                      )}
-                      <div className="min-w-0">
-                        <p className="font-display truncate text-sm font-bold text-[var(--ink-primary)]">
-                          {plant.name}
-                        </p>
-                        <p className="text-xs font-medium text-[var(--ink-secondary)]">
-                          {formatGreekDate(plant.next_check_date)}
-                        </p>
                       </div>
-                    </div>
-                    <span className="shrink-0 rounded-full border border-[var(--border-soft)] bg-[var(--surface-soft)] px-2.5 py-1 text-xs font-bold text-[var(--ink-primary)]">
-                      σε {plant.days_until_check}{" "}
-                      {plant.days_until_check === 1 ? "ημέρα" : "ημέρες"}
-                    </span>
-                  </Link>
-                ))}
+                      <span className="shrink-0 rounded-full border border-[var(--border-soft)] bg-[var(--surface-soft)] px-2.5 py-1 text-xs font-bold text-[var(--ink-primary)]">
+                        σε {plant.days_until_check}{" "}
+                        {plant.days_until_check === 1 ? "ημέρα" : "ημέρες"}
+                      </span>
+                    </Link>
+                  );
+                })}
               </div>
             </section>
           )}
         </div>
       )}
+
+      <UndoToast
+        message={toastState?.message ?? null}
+        canUndo={Boolean(toastState?.undoSnapshots?.length)}
+        undoBusy={undoBusy}
+        onUndo={() => void handleUndo()}
+        onDismiss={dismissToast}
+      />
     </div>
   );
 }

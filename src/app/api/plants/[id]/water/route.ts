@@ -59,16 +59,24 @@ export async function POST(req: Request, context: RouteContext) {
       ? Math.round(body.amountMl)
       : plan.amountMl;
 
+  const previousLastWateredAt = plant.last_watered_at;
+  const previousNextCheckDate = plant.next_check_date;
+  const previousIntervalAdjustmentDays = plant.interval_adjustment_days;
+
   const nowIso = new Date().toISOString();
   const today = getAthensToday();
   const nextCheckDate = addDaysToDateString(today, plan.frequencyDays);
 
-  const { error: logError } = await supabase.from("watering_logs").insert({
-    plant_id: plant.id,
-    action: isManual ? "manual_watered" : "watered",
-    amount_ml: amountMl,
-    watered_at: nowIso,
-  });
+  const { data: insertedLog, error: logError } = await supabase
+    .from("watering_logs")
+    .insert({
+      plant_id: plant.id,
+      action: isManual ? "manual_watered" : "watered",
+      amount_ml: amountMl,
+      watered_at: nowIso,
+    })
+    .select("id")
+    .single();
 
   if (logError) {
     return NextResponse.json(
@@ -98,6 +106,13 @@ export async function POST(req: Request, context: RouteContext) {
   const hydrated = await hydratePlant(supabase, updatedPlant as PlantRow);
   return NextResponse.json({
     plant: hydrated,
+    undoSnapshot: {
+      plantId: plant.id,
+      logId: insertedLog?.id ?? null,
+      previousLastWateredAt,
+      previousNextCheckDate,
+      previousIntervalAdjustmentDays,
+    },
     message: isManual
       ? `Καταγράφηκε χειροκίνητο πότισμα. Επόμενος έλεγχος σε ${plan.frequencyDays} ημέρες.`
       : `Καταγράφηκε το πότισμα! Επόμενος έλεγχος σε ${plan.frequencyDays} ημέρες.`,

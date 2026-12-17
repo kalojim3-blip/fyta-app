@@ -22,6 +22,7 @@ import { CartoonPlantIcon, GhibliHeaderBackdrop } from "@/components/GhibliScene
 import { buildFallbackAnalysis } from "@/lib/analysis-defaults";
 import { LuffyScreen } from "@/lib/luffy";
 import { compressImageFile } from "@/lib/image-compress";
+import { MAX_ROOM_LENGTH, ROOM_SUGGESTIONS } from "@/lib/rooms";
 import {
   LOCATION_LABELS,
   LOCATION_OPTIONS,
@@ -88,6 +89,7 @@ export function PlantWrappedWizard() {
   const [location, setLocation] = useState<PlantLocation>("indoor");
 
   const [editingTitle, setEditingTitle] = useState(false);
+  const [room, setRoom] = useState("");
   const [notes, setNotes] = useState("");
   const [checkToday, setCheckToday] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -309,6 +311,7 @@ export function PlantWrappedWizard() {
       formData.append("has_drainage", String(hasDrainage));
       formData.append("pot_material", potMaterial);
       formData.append("location", location);
+      formData.append("room", room.trim());
       formData.append("notes", notes.trim());
       formData.append("check_today", String(checkToday));
       const profileToSave = selectedCareProfile
@@ -1193,8 +1196,8 @@ export function PlantWrappedWizard() {
                 </div>
               </div>
 
-              {/* Έλεγχος από σήμερα & σημειώσεις */}
-              <div className="space-y-2 rounded-2xl border-2 border-white/35 bg-white/20 p-3">
+              {/* Έλεγχος από σήμερα, δωμάτιο & σημειώσεις */}
+              <div className="space-y-2.5 rounded-2xl border-2 border-white/35 bg-white/20 p-3">
                 <label className="flex min-h-[38px] cursor-pointer items-center gap-2.5">
                   <input
                     type="checkbox"
@@ -1206,6 +1209,41 @@ export function PlantWrappedWizard() {
                     Να μπει στη λίστα ελέγχου από σήμερα
                   </span>
                 </label>
+
+                <div className="space-y-1.5">
+                  <span className="block text-[11px] font-extrabold text-white/95">
+                    Δωμάτιο / Σημείο (προαιρετικό):
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {ROOM_SUGGESTIONS.slice(0, 6).map((suggestion) => {
+                      const active =
+                        room.trim().toLocaleLowerCase("el-GR") ===
+                        suggestion.toLocaleLowerCase("el-GR");
+                      return (
+                        <button
+                          key={suggestion}
+                          type="button"
+                          onClick={() => setRoom(active ? "" : suggestion)}
+                          className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                            active
+                              ? "border border-[#1F3322] bg-[#FFFDF6] text-[#1F3322]"
+                              : "border border-white/40 bg-white/15 text-white"
+                          }`}
+                        >
+                          {suggestion}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <input
+                    type="text"
+                    maxLength={MAX_ROOM_LENGTH}
+                    value={room}
+                    onChange={(e) => setRoom(e.target.value)}
+                    placeholder="Ή γράψτε δικό σας σημείο (π.χ. Παράθυρο)..."
+                    className="w-full rounded-xl border border-black/15 bg-[#FFFDF6]/95 px-3 py-2 text-xs font-medium text-[#1F3322] placeholder:text-[#48614B]/70 focus:bg-white focus:outline-none"
+                  />
+                </div>
 
                 <textarea
                   rows={2}

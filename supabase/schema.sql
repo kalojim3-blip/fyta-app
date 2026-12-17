@@ -39,6 +39,7 @@ create table if not exists public.plants (
   has_drainage boolean not null default true,
   pot_material text not null check (pot_material in ('plastic', 'terracotta', 'ceramic')),
   location text not null check (location in ('indoor', 'balcony')),
+  room text,
   care_profile jsonb,
   interval_adjustment_days integer not null default 0,
   last_watered_at timestamptz,
@@ -77,6 +78,7 @@ on conflict (id) do nothing;
 
 alter table public.plants add column if not exists care_profile jsonb;
 alter table public.plants add column if not exists profile_id uuid references public.profiles(id) on delete cascade;
+alter table public.plants add column if not exists room text;
 alter table public.app_settings add column if not exists last_reminder_sent_date date;
 alter table public.app_settings add column if not exists push_subscriptions jsonb not null default '[]'::jsonb;
 alter table public.app_settings add column if not exists cron_secret text;

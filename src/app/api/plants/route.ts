@@ -3,6 +3,7 @@ import {
   computeInitialCheckDate,
   deletePlantPhoto,
   hydratePlant,
+  isMissingRoomColumnError,
   loadHydratedPlantsForProfile,
   parseRequestPlantInput,
   uploadPlantPhoto,
@@ -81,6 +82,7 @@ export async function POST(req: Request) {
       has_drainage: payload.has_drainage,
       pot_material: payload.pot_material,
       location: payload.location,
+      room: payload.room,
       care_profile: payload.care_profile,
       interval_adjustment_days: 0,
       next_check_date: nextCheckDate,
@@ -90,11 +92,23 @@ export async function POST(req: Request) {
       insertRow.profile_id = auth.profile.id;
     }
 
-    const { data: inserted, error: insertError } = await supabase
+    let { data: inserted, error: insertError } = await supabase
       .from("plants")
       .insert(insertRow)
       .select("*")
       .single();
+
+    if (insertError && isMissingRoomColumnError(insertError)) {
+      const fallbackRow = { ...insertRow };
+      delete fallbackRow.room;
+      const retry = await supabase
+        .from("plants")
+        .insert(fallbackRow)
+        .select("*")
+        .single();
+      inserted = retry.data;
+      insertError = retry.error;
+    }
 
     if (insertError || !inserted) {
       await deletePlantPhoto(supabase, uploadedPhotoPath);

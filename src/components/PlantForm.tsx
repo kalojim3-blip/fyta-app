@@ -15,6 +15,7 @@ import {
 import { useAppContext } from "@/components/AppContext";
 import { GhibliHeaderBackdrop } from "@/components/GhibliScene";
 import { compressImageFile } from "@/lib/image-compress";
+import { MAX_ROOM_LENGTH, ROOM_SUGGESTIONS } from "@/lib/rooms";
 import {
   LOCATION_OPTIONS,
   PlantAnalysisResult,
@@ -50,6 +51,7 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
   const [location, setLocation] = useState<PlantLocation>(
     initialPlant?.location ?? "indoor"
   );
+  const [room, setRoom] = useState(initialPlant?.room ?? "");
   const [notes, setNotes] = useState(initialPlant?.notes ?? "");
   const [checkToday, setCheckToday] = useState<boolean>(mode === "create");
   const [careProfile, setCareProfile] = useState<PlantCareProfile | null>(
@@ -164,6 +166,7 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
       formData.append("has_drainage", String(hasDrainage));
       formData.append("pot_material", potMaterial);
       formData.append("location", location);
+      formData.append("room", room.trim());
       formData.append("notes", notes.trim());
       formData.append("check_today", String(checkToday));
       formData.append("remove_photo", String(removePhoto));
@@ -459,6 +462,49 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
             );
           })}
         </div>
+      </section>
+
+      {/* Δωμάτιο / Σημείο (προαιρετικό) */}
+      <section className="ghibli-card p-4">
+        <label
+          htmlFor="plant-room"
+          className="font-display block text-sm font-extrabold text-[var(--ink-primary)]"
+        >
+          Δωμάτιο / Σημείο (προαιρετικό)
+        </label>
+        <p className="mt-0.5 text-xs font-medium text-[var(--ink-secondary)]">
+          Για να φιλτράρετε εύκολα τα φυτά ανά χώρο του σπιτιού.
+        </p>
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {ROOM_SUGGESTIONS.map((suggestion) => {
+            const active =
+              room.trim().toLocaleLowerCase("el-GR") ===
+              suggestion.toLocaleLowerCase("el-GR");
+            return (
+              <button
+                key={suggestion}
+                type="button"
+                onClick={() => setRoom(active ? "" : suggestion)}
+                className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                  active
+                    ? "ghibli-btn-primary"
+                    : "border border-[var(--border-soft)] bg-[var(--surface-soft)] text-[var(--ink-secondary)]"
+                }`}
+              >
+                {suggestion}
+              </button>
+            );
+          })}
+        </div>
+        <input
+          id="plant-room"
+          type="text"
+          maxLength={MAX_ROOM_LENGTH}
+          value={room}
+          onChange={(e) => setRoom(e.target.value)}
+          placeholder="Ή γράψτε δικό σας σημείο (π.χ. Παράθυρο)..."
+          className="ghibli-input mt-2.5 min-h-[44px] w-full px-3.5 text-sm font-medium"
+        />
       </section>
 
       {/* Σημειώσεις & Έλεγχος σήμερα */}

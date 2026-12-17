@@ -2,10 +2,17 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, Loader2, MapPin, Plus, Search } from "lucide-react";
+import { ChevronRight, Home, Loader2, MapPin, Plus, Search } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
 import { CartoonPlantIcon } from "@/components/GhibliScene";
 import { formatGreekDate } from "@/lib/dates";
+import {
+  countPlantsWithoutRoom,
+  extractPlantRooms,
+  getDistinctRoomBadge,
+  matchesRoomFilter,
+  UNASSIGNED_ROOM_FILTER,
+} from "@/lib/rooms";
 import {
   LOCATION_LABELS,
   PlantLocation,
@@ -16,6 +23,7 @@ export default function PlantsListPage() {
   const { plants, plantsLoading, plantsLoaded, refreshPlants } = useAppContext();
   const [query, setQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState<"all" | PlantLocation>("all");
+  const [roomFilter, setRoomFilter] = useState<string>("all");
 
   useEffect(() => {
     if (!plantsLoaded && !plantsLoading) {
@@ -25,13 +33,19 @@ export default function PlantsListPage() {
 
   const loading = !plantsLoaded && plantsLoading;
 
+  const availableRooms = extractPlantRooms(plants);
+  const unassignedCount = countPlantsWithoutRoom(plants);
+
   const filtered = plants.filter((p) => {
+    const q = query.trim().toLowerCase();
     const matchesQuery =
-      query.trim() === "" ||
-      p.name.toLowerCase().includes(query.trim().toLowerCase());
+      q === "" ||
+      p.name.toLowerCase().includes(q) ||
+      (p.room ?? "").toLowerCase().includes(q);
     const matchesLocation =
       locationFilter === "all" || p.location === locationFilter;
-    return matchesQuery && matchesLocation;
+    const matchesRoom = matchesRoomFilter(p, roomFilter);
+    return matchesQuery && matchesLocation && matchesRoom;
   });
 
   const potLabelMap = Object.fromEntries(
@@ -66,7 +80,7 @@ export default function PlantsListPage() {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Αναζήτηση φυτού..."
+            placeholder="Αναζήτηση φυτού ή δωματίου..."
             className="ghibli-input min-h-[46px] w-full pl-10 pr-4 text-sm font-medium"
           />
         </div>
@@ -94,6 +108,59 @@ export default function PlantsListPage() {
             );
           })}
         </div>
+
+        {availableRooms.length >= 1 && (
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setRoomFilter("all")}
+              className={`min-h-[34px] rounded-full px-3 text-xs font-extrabold transition ${
+                roomFilter === "all"
+                  ? "ghibli-btn-primary"
+                  : "ghibli-btn-surface text-[var(--ink-secondary)]"
+              }`}
+            >
+              Όλα τα δωμάτια
+            </button>
+            {availableRooms.map((item) => {
+              const active =
+                roomFilter !== "all" &&
+                roomFilter !== UNASSIGNED_ROOM_FILTER &&
+                roomFilter.toLocaleLowerCase("el-GR") ===
+                  item.room.toLocaleLowerCase("el-GR");
+              return (
+                <button
+                  key={item.room}
+                  type="button"
+                  onClick={() => setRoomFilter(item.room)}
+                  className={`inline-flex min-h-[34px] items-center gap-1 rounded-full px-3 text-xs font-extrabold transition ${
+                    active
+                      ? "ghibli-btn-primary"
+                      : "ghibli-btn-surface text-[var(--ink-secondary)]"
+                  }`}
+                >
+                  <Home className="h-3 w-3" />
+                  <span>
+                    {item.room} ({item.count})
+                  </span>
+                </button>
+              );
+            })}
+            {unassignedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setRoomFilter(UNASSIGNED_ROOM_FILTER)}
+                className={`min-h-[34px] rounded-full px-3 text-xs font-extrabold transition ${
+                  roomFilter === UNASSIGNED_ROOM_FILTER
+                    ? "ghibli-btn-primary"
+                    : "ghibli-btn-surface text-[var(--ink-secondary)]"
+                }`}
+              >
+                Χωρίς δωμάτιο ({unassignedCount})
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {loading ? (
@@ -110,7 +177,9 @@ export default function PlantsListPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          {filtered.map((plant) => (
+          {filtered.map((plant) => {
+            const roomBadge = getDistinctRoomBadge(plant.location, plant.room);
+            return (
             <Link
               key={plant.id}
               href={`/plants/${plant.id}`}
@@ -140,6 +209,15 @@ export default function PlantsListPage() {
                     <MapPin className="h-3 w-3" />
                     {LOCATION_LABELS[plant.location]}
                   </span>
+                  {roomBadge && (
+                    <>
+                      <span>·</span>
+                      <span className="inline-flex items-center gap-1 font-bold text-[var(--ink-primary)]">
+                        <Home className="h-3 w-3 text-[var(--btn-primary-bg)]" />
+                        {roomBadge}
+                      </span>
+                    </>
+                  )}
                   <span>·</span>
                   <span>{potLabelMap[plant.pot_size]} γλάστρα</span>
                 </div>
@@ -158,7 +236,8 @@ export default function PlantsListPage() {
 
               <ChevronRight className="h-5 w-5 shrink-0 text-[var(--ink-secondary)]" />
             </Link>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

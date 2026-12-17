@@ -52,18 +52,33 @@ export async function POST(_req: Request, context: RouteContext) {
     intervalAdjustmentDays: plant.interval_adjustment_days,
   });
 
+  const previousLastWateredAt = plant.last_watered_at;
+  const previousNextCheckDate = plant.next_check_date;
+  const previousIntervalAdjustmentDays = plant.interval_adjustment_days;
+
   const snoozeDays = calculateSnoozeDays(plan.frequencyDays);
   const nextAdjustment = clampIntervalAdjustment(plant.interval_adjustment_days + 1);
   const today = getAthensToday();
   const nextCheckDate = addDaysToDateString(today, snoozeDays);
   const nowIso = new Date().toISOString();
 
-  await supabase.from("watering_logs").insert({
-    plant_id: plant.id,
-    action: "still_moist",
-    amount_ml: null,
-    watered_at: nowIso,
-  });
+  const { data: insertedLog, error: logError } = await supabase
+    .from("watering_logs")
+    .insert({
+      plant_id: plant.id,
+      action: "still_moist",
+      amount_ml: null,
+      watered_at: nowIso,
+    })
+    .select("id")
+    .single();
+
+  if (logError) {
+    return NextResponse.json(
+      { error: "Αποτυχία καταγραφής ελέγχου υγρασίας." },
+      { status: 500 }
+    );
+  }
 
   const { data: updatedPlant, error: updateError } = await supabase
     .from("plants")
@@ -86,6 +101,13 @@ export async function POST(_req: Request, context: RouteContext) {
   const hydrated = await hydratePlant(supabase, updatedPlant as PlantRow);
   return NextResponse.json({
     plant: hydrated,
+    undoSnapshot: {
+      plantId: plant.id,
+      logId: insertedLog?.id ?? null,
+      previousLastWateredAt,
+      previousNextCheckDate,
+      previousIntervalAdjustmentDays,
+    },
     message: `Ο έλεγχος μετατέθηκε για σε ${snoozeDays} ημέρες και το διάστημα προσαρμόστηκε.`,
   });
 }

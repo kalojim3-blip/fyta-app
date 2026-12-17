@@ -125,6 +125,7 @@ interface AppContextValue {
   plantsError: string | null;
   refreshPlants: (options?: { silent?: boolean }) => Promise<void>;
   upsertPlant: (plant: PlantWithMeta) => void;
+  upsertPlants: (updatedPlants: PlantWithMeta[]) => void;
   removePlant: (plantId: string) => void;
   theme: ProfileAvatarColor;
   setTheme: (next: ProfileAvatarColor) => void;
@@ -288,6 +289,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ? prev.map((p) => (p.id === plant.id ? plant : p))
           : [...prev, plant];
         const sorted = sortPlantsList(updated);
+        setDueCount(sorted.filter((p) => p.is_due_today).length);
+        syncCacheSnapshot(authRef.current, sorted);
+        return sorted;
+      });
+      setPlantsLoaded(true);
+      setPlantsError(null);
+    },
+    [syncCacheSnapshot]
+  );
+
+  const upsertPlants = useCallback(
+    (updatedPlants: PlantWithMeta[]) => {
+      if (updatedPlants.length === 0) return;
+      setPlants((prev) => {
+        const byId = new Map(updatedPlants.map((p) => [p.id, p]));
+        const nextList = prev.map((p) => byId.get(p.id) ?? p);
+        const existingIds = new Set(prev.map((p) => p.id));
+        for (const p of updatedPlants) {
+          if (!existingIds.has(p.id)) {
+            nextList.push(p);
+          }
+        }
+        const sorted = sortPlantsList(nextList);
         setDueCount(sorted.filter((p) => p.is_due_today).length);
         syncCacheSnapshot(authRef.current, sorted);
         return sorted;
@@ -524,6 +548,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         plantsError,
         refreshPlants,
         upsertPlant,
+        upsertPlants,
         removePlant,
         theme,
         setTheme,

@@ -3,10 +3,12 @@ import { addDaysToDateString, getAthensToday } from "@/lib/dates";
 import {
   deletePlantPhoto,
   hydratePlant,
+  isMissingRoomColumnError,
   parseRequestPlantInput,
   uploadPlantPhoto,
 } from "@/lib/plants-server";
 import { resolveAuthenticatedProfile } from "@/lib/profiles-server";
+import { normalizePlantRoom } from "@/lib/rooms";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
 import { PlantRow } from "@/lib/types";
 import { calculateWateringPlan } from "@/lib/watering";
@@ -128,30 +130,52 @@ export async function PATCH(req: Request, context: RouteContext) {
       nextCheckDate = candidate < today ? today : candidate;
     }
 
+    const finalRoom = payload.hasRoomField
+      ? payload.room
+      : normalizePlantRoom(existing.room);
+
+    const updateFields: Record<string, unknown> = {
+      name: payload.name,
+      notes: payload.notes,
+      photo_path: finalPhotoPath,
+      pot_size: payload.pot_size,
+      has_drainage: payload.has_drainage,
+      pot_material: payload.pot_material,
+      location: payload.location,
+      room: finalRoom,
+      care_profile: finalCareProfile,
+      interval_adjustment_days: nextAdjustment,
+      next_check_date: nextCheckDate,
+      updated_at: new Date().toISOString(),
+    };
+
     let updateQuery = supabase
       .from("plants")
-      .update({
-        name: payload.name,
-        notes: payload.notes,
-        photo_path: finalPhotoPath,
-        pot_size: payload.pot_size,
-        has_drainage: payload.has_drainage,
-        pot_material: payload.pot_material,
-        location: payload.location,
-        care_profile: finalCareProfile,
-        interval_adjustment_days: nextAdjustment,
-        next_check_date: nextCheckDate,
-        updated_at: new Date().toISOString(),
-      })
+      .update(updateFields)
       .eq("id", id);
 
     if (auth.schemaReady && auth.profile) {
       updateQuery = updateQuery.eq("profile_id", auth.profile.id);
     }
 
-    const { data: updatedData, error: updateError } = await updateQuery
+    let { data: updatedData, error: updateError } = await updateQuery
       .select("*")
       .single();
+
+    if (updateError && isMissingRoomColumnError(updateError)) {
+      const fallbackFields = { ...updateFields };
+      delete fallbackFields.room;
+      let retryQuery = supabase
+        .from("plants")
+        .update(fallbackFields)
+        .eq("id", id);
+      if (auth.schemaReady && auth.profile) {
+        retryQuery = retryQuery.eq("profile_id", auth.profile.id);
+      }
+      const retry = await retryQuery.select("*").single();
+      updatedData = retry.data;
+      updateError = retry.error;
+    }
 
     if (updateError || !updatedData) {
       await deletePlantPhoto(supabase, newUploadedPath);

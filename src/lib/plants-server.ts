@@ -5,6 +5,7 @@ import {
   ensurePhotoBucket,
   PHOTO_BUCKET,
 } from "./supabase-server";
+import { normalizePlantRoom } from "./rooms";
 import {
   PlantCareProfile,
   PlantLocation,
@@ -27,6 +28,8 @@ export interface ParsedPlantPayload {
   has_drainage: boolean;
   pot_material: PotMaterial;
   location: PlantLocation;
+  room: string | null;
+  hasRoomField: boolean;
   care_profile: PlantCareProfile | null;
   hasCareProfileField: boolean;
   checkToday: boolean;
@@ -79,6 +82,9 @@ export function validateAndParsePlantPayload(
   const rawNotes = typeof fields.notes === "string" ? fields.notes.trim() : "";
   const notes = rawNotes.length > 0 ? rawNotes.slice(0, 400) : null;
 
+  const hasRoomField = "room" in fields;
+  const room = hasRoomField ? normalizePlantRoom(fields.room) : null;
+
   const hasCareProfileField = "care_profile" in fields;
   let care_profile: PlantCareProfile | null = null;
   if (hasCareProfileField) {
@@ -110,6 +116,8 @@ export function validateAndParsePlantPayload(
       has_drainage,
       pot_material: rawMaterial as PotMaterial,
       location: rawLocation as PlantLocation,
+      room,
+      hasRoomField,
       care_profile,
       hasCareProfileField,
       checkToday,
@@ -226,6 +234,7 @@ export async function hydratePlant(
 
   return {
     ...plant,
+    room: normalizePlantRoom(plant.room),
     photo_url,
     plan,
     recent_waterings: recentLogs.slice(0, 5),
@@ -233,6 +242,21 @@ export async function hydratePlant(
     is_due_today: days_until_check <= 0,
     is_overdue: days_until_check < 0,
   };
+}
+
+export function isMissingRoomColumnError(
+  error: { code?: string; message?: string } | null | undefined
+): boolean {
+  if (!error) return false;
+  const msg = (error.message || "").toLowerCase();
+  if (!msg.includes("room")) return false;
+  return (
+    error.code === "42703" ||
+    error.code === "PGRST204" ||
+    msg.includes("does not exist") ||
+    msg.includes("schema cache") ||
+    msg.includes("could not find")
+  );
 }
 
 export async function loadHydratedPlantsForProfile(
