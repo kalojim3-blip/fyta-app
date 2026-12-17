@@ -18,7 +18,8 @@ import {
 } from "@/lib/notifications";
 import { loadProfilesState, resolveProfileEmail } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
-import { DEFAULT_REMINDER_HOUR, PlantRow } from "@/lib/types";
+import { DEFAULT_REMINDER_HOUR, PlantRow, WeatherAlert } from "@/lib/types";
+import { getWeatherAlertForCity } from "@/lib/weather";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -127,6 +128,13 @@ export async function GET(req: NextRequest) {
         continue;
       }
 
+      const hasBalconyPlants = profilePlants.some((p) => p.location === "balcony");
+      let weatherAlert: WeatherAlert | null = null;
+      if (hasBalconyPlants) {
+        const weatherRes = await getWeatherAlertForCity(profile.weather_city);
+        weatherAlert = weatherRes.alert;
+      }
+
       const targetEmail = resolveProfileEmail(profile);
       let emailOk = false;
       if (emailConfigured && targetEmail) {
@@ -135,6 +143,7 @@ export async function GET(req: NextRequest) {
           dateLabel,
           profileName: profile.name,
           reminderHour: profile.reminder_hour,
+          weatherAlert,
         });
         const emailRes = await sendReminderEmail({
           to: targetEmail,
@@ -149,6 +158,7 @@ export async function GET(req: NextRequest) {
         const pushPayload = buildPushPayload(duePlants, {
           profileName: profile.name,
           reminderHour: profile.reminder_hour,
+          weatherAlert,
         });
         const pushRes = await sendPushNotifications(subscriptions, pushPayload);
         pushSent = pushRes.sentCount;

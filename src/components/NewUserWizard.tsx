@@ -13,6 +13,7 @@ import {
   Loader2,
   Lock,
   Mail,
+  MapPin,
   Palette,
   Smartphone,
   Sparkles,
@@ -27,13 +28,18 @@ import {
   DEFAULT_PROFILE_AVATAR,
   DEFAULT_PROFILE_THEME,
   DEFAULT_REMINDER_HOUR,
+  DEFAULT_WEATHER_CITY,
   formatReminderHourLabel,
+  getWeatherCityOption,
   PROFILE_AVATAR_ICON_OPTIONS,
   PROFILE_AVATAR_OPTIONS,
   ProfileAvatarColor,
   ProfileAvatarIcon,
   ProfileLoginOption,
   REMINDER_HOUR_OPTIONS,
+  resolveWeatherCity,
+  WEATHER_CITY_OPTIONS,
+  WeatherCity,
 } from "@/lib/types";
 
 interface NewUserWizardProps {
@@ -92,9 +98,10 @@ export function NewUserWizard({
   const [pinError, setPinError] = useState<string | null>(null);
   const [pinShake, setPinShake] = useState(false);
 
-  // Βήμα 3: Ειδοποιήσεις
+  // Βήμα 3: Ειδοποιήσεις & Πόλη καιρού
   const [notifChoice, setNotifChoice] = useState<NotificationChoice>("email");
   const [reminderHour, setReminderHour] = useState<number>(DEFAULT_REMINDER_HOUR);
+  const [weatherCity, setWeatherCity] = useState<WeatherCity>(DEFAULT_WEATHER_CITY);
   const [email, setEmail] = useState("");
   const [notifError, setNotifError] = useState<string | null>(null);
   const [pushSupported, setPushSupported] = useState(false);
@@ -302,6 +309,7 @@ export function NewUserWizard({
           email: includeEmail ? email.trim() : "",
           pushSubscription: includePush ? pushSubJson : null,
           reminder_hour: reminderHour,
+          weather_city: weatherCity,
           avatar_color: selectedTheme,
         }),
       });
@@ -328,16 +336,17 @@ export function NewUserWizard({
   const animClass = direction === "next" ? "animate-wrapped-next" : "animate-wrapped-prev";
 
   const hourLabel = formatReminderHourLabel(reminderHour);
+  const weatherCityLabel = getWeatherCityOption(weatherCity).label;
   const notifSummaryLabel =
     notifChoice === "email"
-      ? `Email (${hourLabel}): ${email.trim()}`
+      ? `Email (${hourLabel}): ${email.trim()} · Καιρός: ${weatherCityLabel}`
       : notifChoice === "push"
         ? pushSubJson
-          ? `Κινητό (${hourLabel} · ενεργό)`
-          : `Κινητό (${hourLabel})`
+          ? `Κινητό (${hourLabel} · ενεργό) · Καιρός: ${weatherCityLabel}`
+          : `Κινητό (${hourLabel}) · Καιρός: ${weatherCityLabel}`
         : notifChoice === "both"
-          ? `Email & Κινητό (${hourLabel})`
-          : "Χωρίς ειδοποιήσεις";
+          ? `Email & Κινητό (${hourLabel}) · Καιρός: ${weatherCityLabel}`
+          : `Χωρίς ειδοποιήσεις · Καιρός: ${weatherCityLabel}`;
 
   return (
     <div className="flex min-h-dvh flex-col justify-between px-5 py-6">
@@ -731,6 +740,34 @@ export function NewUserWizard({
                   Μπορείς να ενεργοποιήσεις email ή ειδοποιήσεις κινητού όποτε θέλεις μέσα από τις Ρυθμίσεις.
                 </div>
               )}
+
+              <div className="ghibli-card space-y-2 p-4">
+                <div className="flex items-center gap-1.5">
+                  <MapPin className="h-4 w-4 text-[var(--btn-primary-bg)]" />
+                  <label
+                    htmlFor="wizard-weather-city"
+                    className="text-xs font-extrabold text-[var(--ink-primary)]"
+                  >
+                    Πόλη για ειδοποιήσεις καιρού
+                  </label>
+                </div>
+                <select
+                  id="wizard-weather-city"
+                  value={weatherCity}
+                  onChange={(e) => setWeatherCity(resolveWeatherCity(e.target.value))}
+                  className="ghibli-input min-h-[46px] w-full bg-[var(--surface-card)] px-3 text-xs font-bold"
+                >
+                  {WEATHER_CITY_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                      {opt.isDefault ? " (Προεπιλογή)" : ""}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] font-medium text-[var(--ink-secondary)]">
+                  Για έξυπνη προειδοποίηση καύσωνα ή παγωνιάς στα φυτά μπαλκονιού.
+                </p>
+              </div>
 
               {notifError && (
                 <p className="text-xs font-bold text-[var(--accent-warm-text)]">

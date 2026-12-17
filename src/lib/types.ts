@@ -233,6 +233,95 @@ export const REMINDER_HOUR_OPTIONS: ReadonlyArray<{
   isDefault: h === DEFAULT_REMINDER_HOUR,
 }));
 
+export type WeatherCity = "komotini" | "thessaloniki" | "athens";
+
+export const DEFAULT_WEATHER_CITY: WeatherCity = "komotini";
+
+export interface WeatherCityOption {
+  value: WeatherCity;
+  label: string;
+  lat: number;
+  lon: number;
+  isDefault?: boolean;
+}
+
+export const WEATHER_CITY_OPTIONS: ReadonlyArray<WeatherCityOption> = [
+  {
+    value: "komotini",
+    label: "Κομοτηνή",
+    lat: 41.1192,
+    lon: 25.4054,
+    isDefault: true,
+  },
+  {
+    value: "thessaloniki",
+    label: "Θεσσαλονίκη",
+    lat: 40.6401,
+    lon: 22.9444,
+  },
+  {
+    value: "athens",
+    label: "Αθήνα",
+    lat: 37.9838,
+    lon: 23.7275,
+  },
+];
+
+function normalizeCityKey(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+export function isValidWeatherCityInput(raw: unknown): boolean {
+  if (typeof raw !== "string") return false;
+  const val = normalizeCityKey(raw);
+  return (
+    val === "komotini" ||
+    val === "κομοτηνη" ||
+    val === "thessaloniki" ||
+    val === "θεσσαλονικη" ||
+    val === "athens" ||
+    val === "αθηνα"
+  );
+}
+
+export function resolveWeatherCity(raw: unknown): WeatherCity {
+  if (typeof raw === "string") {
+    const val = normalizeCityKey(raw);
+    if (val === "komotini" || val === "κομοτηνη") return "komotini";
+    if (val === "thessaloniki" || val === "θεσσαλονικη") return "thessaloniki";
+    if (val === "athens" || val === "αθηνα") return "athens";
+  }
+  return DEFAULT_WEATHER_CITY;
+}
+
+export function getWeatherCityOption(city: WeatherCity): WeatherCityOption {
+  const normalized = resolveWeatherCity(city);
+  return (
+    WEATHER_CITY_OPTIONS.find((opt) => opt.value === normalized) ??
+    WEATHER_CITY_OPTIONS[0]
+  );
+}
+
+export type WeatherAlertKind = "heatwave" | "frost";
+export type WeatherAlertTimeframe = "today" | "tomorrow";
+
+export interface WeatherAlert {
+  kind: WeatherAlertKind;
+  timeframe: WeatherAlertTimeframe;
+  city: WeatherCity;
+  cityLabel: string;
+  temperatureC: number;
+  todayMaxC: number;
+  todayMinC: number;
+  title: string;
+  shortBanner: string;
+  tips: string[];
+}
+
 export interface ProfileRow {
   id: string;
   name: string;
@@ -241,6 +330,7 @@ export interface ProfileRow {
   avatar_color: ProfileAvatarColor;
   avatar_icon: ProfileAvatarIcon;
   reminder_hour: number;
+  weather_city: WeatherCity;
   is_owner: boolean;
   push_subscriptions: unknown;
   last_reminder_sent_date: string | null;
@@ -263,6 +353,7 @@ export interface PublicProfile {
   avatar_color: ProfileAvatarColor;
   avatar_icon: ProfileAvatarIcon;
   reminder_hour: number;
+  weather_city: WeatherCity;
   is_owner: boolean;
   created_at?: string;
 }
@@ -405,6 +496,10 @@ export interface WateringPlan {
   profileLabel: string;
   drainageTip: string | null;
   careTip?: string | null;
+  fertilizingTip?: string | null;
+  fertilizingSchedule?: string;
+  rotationTip?: string | null;
+  rotationSchedule?: string;
 }
 
 export interface PlantWithMeta extends PlantRow {

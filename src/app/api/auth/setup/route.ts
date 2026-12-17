@@ -11,6 +11,7 @@ import {
   insertProfileSafely,
   loadProfilesState,
   normalizeAvatarIcon,
+  normalizeWeatherCity,
 } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
 import { DEFAULT_REMINDER_HOUR } from "@/lib/types";
@@ -29,12 +30,14 @@ export async function POST(req: Request) {
       name?: string;
       email?: string;
       avatar_icon?: string;
+      weather_city?: string;
     };
     const pin = typeof body.pin === "string" ? body.pin.trim() : "";
     const rawName = typeof body.name === "string" ? body.name.trim() : "";
     const name = rawName || "Κύριο Προφίλ";
     const rawEmail = typeof body.email === "string" ? body.email.trim() : "";
     const avatarIcon = normalizeAvatarIcon(body.avatar_icon);
+    const weatherCity = normalizeWeatherCity(body.weather_city);
 
     if (!isValidPinFormat(pin)) {
       return NextResponse.json(
@@ -78,6 +81,7 @@ export async function POST(req: Request) {
           avatar_color: "emerald",
           avatar_icon: avatarIcon,
           reminder_hour: DEFAULT_REMINDER_HOUR,
+          weather_city: weatherCity,
           is_owner: true,
         }
       );

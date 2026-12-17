@@ -11,7 +11,9 @@ import {
   Loader2,
   MapPin,
   Plus,
+  RotateCw,
   Ruler,
+  Sparkles,
   SunSnow,
 } from "lucide-react";
 import { useAppContext, useLuffyScreen } from "@/components/AppContext";
@@ -22,7 +24,8 @@ import {
 } from "@/components/GhibliScene";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
 import { UndoToast } from "@/components/UndoToast";
-import { formatGreekDate } from "@/lib/dates";
+import { WeatherAlertBanner } from "@/components/WeatherAlertBanner";
+import { formatGreekDate, getAthensToday } from "@/lib/dates";
 import {
   countPlantsWithoutRoom,
   extractPlantRooms,
@@ -30,7 +33,13 @@ import {
   matchesRoomFilter,
   UNASSIGNED_ROOM_FILTER,
 } from "@/lib/rooms";
-import { LOCATION_LABELS, PlantUndoSnapshot, PlantWithMeta } from "@/lib/types";
+import {
+  LOCATION_LABELS,
+  PlantUndoSnapshot,
+  PlantWithMeta,
+  resolveWeatherCity,
+  WeatherAlert,
+} from "@/lib/types";
 
 export default function TodayPage() {
   const {
@@ -54,6 +63,8 @@ export default function TodayPage() {
   const [roomFilter, setRoomFilter] = useState<string>("all");
   const [confirmWaterAll, setConfirmWaterAll] = useState(false);
   const [wateringAll, setWateringAll] = useState(false);
+  const [weatherAlert, setWeatherAlert] = useState<WeatherAlert | null>(null);
+  const [weatherDismissed, setWeatherDismissed] = useState(false);
 
   const dismissToast = useCallback(() => {
     if (toastTimerRef.current) {
@@ -225,6 +236,75 @@ export default function TodayPage() {
   );
 
   const seasonLabel = plants[0]?.plan.seasonLabel;
+  const balconyPlants = plants.filter((p) => p.location === "balcony");
+  const hasBalconyPlants = balconyPlants.length > 0;
+  const weatherCity = resolveWeatherCity(auth.currentProfile?.weather_city);
+  const activeHeatwaveForBalcony = weatherAlert?.kind === "heatwave";
+
+  useEffect(() => {
+    if (!auth.authenticated || !plantsLoaded || !hasBalconyPlants) {
+      setWeatherAlert(null);
+      return;
+    }
+
+    const todayKey = getAthensToday();
+    const dismissKey = `fyta_weather_dismiss_${todayKey}_${weatherCity}`;
+    const cacheKey = `fyta_weather_v1:${weatherCity}`;
+
+    try {
+      setWeatherDismissed(sessionStorage.getItem(dismissKey) === "1");
+      const rawCached = sessionStorage.getItem(cacheKey);
+      if (rawCached) {
+        const parsed = JSON.parse(rawCached) as {
+          savedAt?: number;
+          alert?: WeatherAlert | null;
+        };
+        if (
+          typeof parsed.savedAt === "number" &&
+          Date.now() - parsed.savedAt < 60 * 60 * 1000
+        ) {
+          setWeatherAlert(parsed.alert ?? null);
+          return;
+        }
+      }
+    } catch {
+      // Αγνοούμε σιωπηλά
+    }
+
+    let cancelled = false;
+    fetch(`/api/weather?city=${encodeURIComponent(weatherCity)}`, {
+      cache: "no-store",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { alert?: WeatherAlert | null } | null) => {
+        if (cancelled || !data) return;
+        const nextAlert = data.alert ?? null;
+        setWeatherAlert(nextAlert);
+        try {
+          sessionStorage.setItem(
+            cacheKey,
+            JSON.stringify({ savedAt: Date.now(), alert: nextAlert })
+          );
+        } catch {
+          // Αγνοούμε σιωπηλά
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [auth.authenticated, plantsLoaded, hasBalconyPlants, weatherCity]);
+
+  const handleDismissWeather = () => {
+    setWeatherDismissed(true);
+    try {
+      const todayKey = getAthensToday();
+      sessionStorage.setItem(`fyta_weather_dismiss_${todayKey}_${weatherCity}`, "1");
+    } catch {
+      // Αγνοούμε σιωπηλά
+    }
+  };
 
   return (
     <div className="px-4 pt-5 pb-6">
@@ -310,6 +390,14 @@ export default function TodayPage() {
         </div>
       ) : (
         <div className="space-y-6">
+          {weatherAlert && hasBalconyPlants && !weatherDismissed && (
+            <WeatherAlertBanner
+              alert={weatherAlert}
+              balconyPlantNames={balconyPlants.map((p) => p.name)}
+              onDismiss={handleDismissWeather}
+            />
+          )}
+
           {/* Φυτά που έχουν σειρά σήμερα */}
           <section>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -515,6 +603,23 @@ export default function TodayPage() {
                           <p className="text-[11px] font-bold text-[var(--accent-warm-text)]">
                             {plant.plan.drainageTip}
                           </p>
+                        )}
+                        {plant.plan.fertilizingTip &&
+                          !(plant.location === "balcony" && activeHeatwaveForBalcony) && (
+                            <div className="flex items-start gap-2 text-[var(--ink-primary)]">
+                              <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-leaf)]" />
+                              <span>
+                                <strong>Λίπανση:</strong> {plant.plan.fertilizingTip}
+                              </span>
+                            </div>
+                          )}
+                        {plant.plan.rotationTip && (
+                          <div className="flex items-start gap-2 text-[var(--ink-primary)]">
+                            <RotateCw className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--btn-primary-bg)]" />
+                            <span>
+                              <strong>Περιστροφή:</strong> {plant.plan.rotationTip}
+                            </span>
+                          </div>
                         )}
                       </div>
 

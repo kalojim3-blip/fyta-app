@@ -12,6 +12,7 @@ import {
   KeyRound,
   Lock,
   Mail,
+  MapPin,
   Music,
   Palette,
   Plus,
@@ -39,7 +40,9 @@ import {
   DEFAULT_PROFILE_AVATAR,
   DEFAULT_PROFILE_THEME,
   DEFAULT_REMINDER_HOUR,
+  DEFAULT_WEATHER_CITY,
   formatReminderHourLabel,
+  getWeatherCityOption,
   isMusicalTheme,
   MAX_PROFILES,
   PROFILE_AVATAR_ICON_OPTIONS,
@@ -51,6 +54,9 @@ import {
   resolveProfileAvatar,
   resolveProfileTheme,
   resolveReminderHour,
+  resolveWeatherCity,
+  WEATHER_CITY_OPTIONS,
+  WeatherCity,
 } from "@/lib/types";
 
 interface NotificationStatusResponse {
@@ -62,6 +68,7 @@ interface NotificationStatusResponse {
   vapidPublicKey: string;
   pushSubscriptionCount: number;
   reminderHour?: number;
+  weatherCity?: WeatherCity;
   lastReminderSentDate: string | null;
   schemaReady: boolean;
 }
@@ -131,6 +138,7 @@ export default function SettingsPage() {
   const [newProfilePin, setNewProfilePin] = useState("");
   const [newColor, setNewColor] = useState<ProfileAvatarColor>(DEFAULT_PROFILE_THEME);
   const [newAvatar, setNewAvatar] = useState<ProfileAvatarIcon>(DEFAULT_PROFILE_AVATAR);
+  const [newWeatherCity, setNewWeatherCity] = useState<WeatherCity>(DEFAULT_WEATHER_CITY);
   const [addingProfile, setAddingProfile] = useState(false);
   const [manageMsg, setManageMsg] = useState<string | null>(null);
   const [manageErr, setManageErr] = useState<string | null>(null);
@@ -150,6 +158,8 @@ export default function SettingsPage() {
   const [notifLoading, setNotifLoading] = useState(true);
   const [reminderHour, setReminderHour] = useState<number>(DEFAULT_REMINDER_HOUR);
   const [savingReminderHour, setSavingReminderHour] = useState(false);
+  const [weatherCity, setWeatherCity] = useState<WeatherCity>(DEFAULT_WEATHER_CITY);
+  const [savingWeatherCity, setSavingWeatherCity] = useState(false);
   const [pushSupported, setPushSupported] = useState(false);
   const [pushPermission, setPushPermission] = useState<NotificationPermission>("default");
   const [deviceSubscribed, setDeviceSubscribed] = useState(false);
@@ -181,6 +191,7 @@ export default function SettingsPage() {
         setProfileColor(resolved);
         setProfileAvatar(resolveProfileAvatar(data.currentProfile.avatar_icon));
         setReminderHour(resolveReminderHour(data.currentProfile.reminder_hour));
+        setWeatherCity(resolveWeatherCity(data.currentProfile.weather_city));
       }
     } catch {
       // Αγνοούμε σιωπηλά
@@ -196,6 +207,9 @@ export default function SettingsPage() {
         setNotifStatus(data);
         if (typeof data.reminderHour === "number") {
           setReminderHour(resolveReminderHour(data.reminderHour));
+        }
+        if (data.weatherCity) {
+          setWeatherCity(resolveWeatherCity(data.weatherCity));
         }
       }
     } catch {
@@ -326,6 +340,7 @@ export default function SettingsPage() {
           email: profileEmail.trim(),
           avatar_color: profileColor,
           avatar_icon: profileAvatar,
+          weather_city: weatherCity,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -372,6 +387,7 @@ export default function SettingsPage() {
           pin: newProfilePin,
           avatar_color: newColor,
           avatar_icon: newAvatar,
+          weather_city: newWeatherCity,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -388,6 +404,7 @@ export default function SettingsPage() {
       setNewProfilePin("");
       setNewColor(DEFAULT_PROFILE_THEME);
       setNewAvatar(DEFAULT_PROFILE_AVATAR);
+      setNewWeatherCity(DEFAULT_WEATHER_CITY);
       setShowAddProfile(false);
       setManageMsg(`Προστέθηκε το προφίλ «${data.profile.name}»!`);
       await Promise.all([loadProfiles(), refreshAuth()]);
@@ -490,6 +507,54 @@ export default function SettingsPage() {
       setNotifError("Πρόβλημα σύνδεσης κατά την αποθήκευση της ώρας.");
     } finally {
       setSavingReminderHour(false);
+    }
+  };
+
+  const handleChangeWeatherCity = async (nextCity: WeatherCity) => {
+    const safeCity = resolveWeatherCity(nextCity);
+    const cityLabel = getWeatherCityOption(safeCity).label;
+    setWeatherCity(safeCity);
+    if (!activeProfile) return;
+
+    setNotifMessage(null);
+    setNotifError(null);
+    setSavingWeatherCity(true);
+
+    try {
+      const res = await fetch(`/api/profiles/${activeProfile.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ weather_city: safeCity }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        profile?: PublicProfile;
+        error?: string;
+      };
+      if (!res.ok || !data.profile) {
+        setNotifError(
+          data.error || "Δεν ήταν δυνατή η αποθήκευση της πόλης καιρού."
+        );
+        return;
+      }
+
+      try {
+        for (const opt of WEATHER_CITY_OPTIONS) {
+          sessionStorage.removeItem(`fyta_weather_v1:${opt.value}`);
+        }
+      } catch {
+        // Αγνοούμε σιωπηλά
+      }
+
+      setActiveProfile(data.profile);
+      setProfilesList((prev) =>
+        prev.map((item) => (item.id === data.profile!.id ? data.profile! : item))
+      );
+      setNotifMessage(`Η πόλη για ειδοποιήσεις καιρού ορίστηκε σε «${cityLabel}»!`);
+      await refreshAuth();
+    } catch {
+      setNotifError("Πρόβλημα σύνδεσης κατά την αποθήκευση της πόλης καιρού.");
+    } finally {
+      setSavingWeatherCity(false);
     }
   };
 
@@ -1040,6 +1105,46 @@ export default function SettingsPage() {
           </div>
         )}
 
+        {/* Επιλογή πόλης για ειδοποιήσεις καιρού */}
+        {profilesSchemaReady && activeProfile && (
+          <div className="ghibli-soft-box space-y-2 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <MapPin className="h-4 w-4 text-[var(--btn-primary-bg)]" />
+                <label
+                  htmlFor="weather-city-select"
+                  className="text-xs font-extrabold text-[var(--ink-primary)]"
+                >
+                  Πόλη για ειδοποιήσεις καιρού
+                </label>
+              </div>
+              <span className="rounded-full border border-[var(--border-soft)] bg-[var(--surface-card)] px-2 py-0.5 text-[11px] font-extrabold text-[var(--ink-primary)]">
+                {getWeatherCityOption(weatherCity).label}
+              </span>
+            </div>
+
+            <select
+              id="weather-city-select"
+              disabled={savingWeatherCity}
+              value={weatherCity}
+              onChange={(e) =>
+                void handleChangeWeatherCity(resolveWeatherCity(e.target.value))
+              }
+              className="ghibli-input min-h-[44px] w-full bg-[var(--surface-card)] px-3 text-xs font-bold disabled:opacity-60"
+            >
+              {WEATHER_CITY_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                  {opt.isDefault ? " (Προεπιλογή)" : ""}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] font-medium text-[var(--ink-secondary)]">
+              Ειδοποίηση καύσωνα (≥ 36°C) ή παγωνιάς (≤ 4°C) για τα φυτά μπαλκονιού.
+            </p>
+          </div>
+        )}
+
         <div className="ghibli-soft-box space-y-1.5 p-3 text-xs">
           <div className="flex items-center gap-2 font-bold text-[var(--ink-primary)]">
             <Mail className="h-4 w-4 shrink-0 text-[var(--btn-primary-bg)]" />
@@ -1213,6 +1318,27 @@ export default function SettingsPage() {
                 className="ghibli-input min-h-[44px] w-full bg-[var(--surface-card)] px-3 text-sm tracking-widest"
               />
               <div className="space-y-1.5 pt-0.5">
+                <label
+                  htmlFor="new-profile-weather-city"
+                  className="block text-xs font-bold text-[var(--ink-secondary)]"
+                >
+                  Πόλη για ειδοποιήσεις καιρού:
+                </label>
+                <select
+                  id="new-profile-weather-city"
+                  value={newWeatherCity}
+                  onChange={(e) => setNewWeatherCity(resolveWeatherCity(e.target.value))}
+                  className="ghibli-input min-h-[44px] w-full bg-[var(--surface-card)] px-3 text-xs font-bold"
+                >
+                  {WEATHER_CITY_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                      {opt.isDefault ? " (Προεπιλογή)" : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1.5 pt-0.5">
                 <span className="block text-xs font-bold text-[var(--ink-secondary)]">
                   Avatar προφίλ:
                 </span>
@@ -1303,7 +1429,7 @@ export default function SettingsPage() {
                           {p.name} {isMe ? "(Εσείς)" : ""}
                         </p>
                         <p className="truncate text-[11px] font-medium text-[var(--ink-secondary)]">
-                          {p.email || "Χωρίς email"} · {themeOpt.label}
+                          {p.email || "Χωρίς email"} · {getWeatherCityOption(p.weather_city).label} · {themeOpt.label}
                         </p>
                       </div>
                     </div>

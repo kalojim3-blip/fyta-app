@@ -10,6 +10,7 @@ import {
   POT_SIZE_LABELS,
   PlantRow,
   resolveReminderHour,
+  WeatherAlert,
 } from "./types";
 import { calculateWateringPlan } from "./watering";
 
@@ -227,6 +228,7 @@ export function buildDailyReminderEmail(
     isTest?: boolean;
     profileName?: string;
     reminderHour?: number;
+    weatherAlert?: WeatherAlert | null;
   }
 ): { subject: string; html: string; text: string } {
   const safeAppUrl = escapeHtml(options.appUrl);
@@ -243,6 +245,30 @@ export function buildDailyReminderEmail(
     ? `${greetingWord}, ${escapeHtml(cleanProfileName)}!`
     : `${greetingWord}!`;
 
+  const weatherAlert = options.weatherAlert ?? null;
+  const weatherTextBlock = weatherAlert
+    ? [
+        "",
+        `⚠️ ${weatherAlert.title} — Προσοχή στα φυτά μπαλκονιού:`,
+        ...weatherAlert.tips.map((tip) => `  • ${tip}`),
+      ]
+    : [];
+  const weatherHtmlBlock = weatherAlert
+    ? `<div style="margin:0 0 16px;padding:14px 16px;border-radius:14px;border:1px solid ${
+        weatherAlert.kind === "heatwave" ? "#F59E0B" : "#38BDF8"
+      };background:${weatherAlert.kind === "heatwave" ? "#FFF7ED" : "#F0F9FF"};color:${
+        weatherAlert.kind === "heatwave" ? "#9A3412" : "#075985"
+      };">
+        <p style="margin:0 0 6px;font-size:14px;font-weight:800;">⚠️ ${escapeHtml(
+          weatherAlert.title
+        )}</p>
+        <p style="margin:0 0 6px;font-size:12px;font-weight:600;">Αφορά τα φυτά μπαλκονιού:</p>
+        <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.5;">
+          ${weatherAlert.tips.map((tip) => `<li>${escapeHtml(tip)}</li>`).join("")}
+        </ul>
+      </div>`
+    : "";
+
   if (isTest && duePlants.length === 0) {
     const subject = `Τα Φυτά μου — Δοκιμαστική ειδοποίηση ${hourLabel}`;
     const text = [
@@ -251,6 +277,7 @@ export function buildDailyReminderEmail(
       "Αυτό είναι ένα δοκιμαστικό μήνυμα από την εφαρμογή «Τα Φυτά μου».",
       `Οι καθημερινές ειδοποιήσεις στις ${hourLabel} (ώρα Ελλάδας) έχουν ρυθμιστεί σωστά.`,
       "Στην κανονική λειτουργία, θα λαμβάνεις email μόνο τις ημέρες που τουλάχιστον ένα φυτό έχει σειρά για έλεγχο.",
+      ...weatherTextBlock,
       "",
       `Άνοιγμα εφαρμογής: ${options.appUrl}`,
     ].join("\n");
@@ -272,6 +299,7 @@ export function buildDailyReminderEmail(
               <td style="padding:22px 24px;font-size:15px;line-height:1.6;">
                 <p style="margin:0 0 12px;"><strong>${greetingHtml}</strong> Οι καθημερινές ειδοποιήσεις (${escapeHtml(hourLabel)} ώρα Ελλάδας) λειτουργούν κανονικά.</p>
                 <p style="margin:0 0 18px;color:#4B5563;">Αυτή τη στιγμή δεν υπάρχει κάποιο φυτό με σειρά για έλεγχο σήμερα. Στην καθημερινή λειτουργία θα λαμβάνεις email <strong>μόνο όταν κάποιο φυτό χρειάζεται έλεγχο ή πότισμα</strong>.</p>
+                ${weatherHtmlBlock}
                 <a href="${safeAppUrl}" style="display:inline-block;background:#059669;color:#FFFFFF;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:12px;">Άνοιγμα εφαρμογής</a>
               </td>
             </tr>
@@ -336,6 +364,10 @@ export function buildDailyReminderEmail(
     })
     .join("");
 
+  if (weatherTextBlock.length > 0) {
+    textLines.push(...weatherTextBlock);
+    textLines.push("");
+  }
   textLines.push(`Άνοιγμα εφαρμογής: ${options.appUrl}`);
 
   const introLine = isTest
@@ -362,6 +394,7 @@ export function buildDailyReminderEmail(
             <tr>
               <td style="padding:20px 22px;">
                 <p style="margin:0 0 16px;font-size:15px;line-height:1.5;">${introLine}</p>
+                ${weatherHtmlBlock}
                 ${cardsHtml}
                 <div style="margin-top:20px;text-align:center;">
                   <a href="${safeAppUrl}" style="display:inline-block;background:#059669;color:#FFFFFF;text-decoration:none;font-weight:700;padding:13px 22px;border-radius:14px;font-size:15px;">Άνοιγμα εφαρμογής</a>
@@ -384,7 +417,12 @@ export function buildDailyReminderEmail(
 
 export function buildPushPayload(
   duePlants: DuePlantReminder[],
-  options: { isTest?: boolean; profileName?: string; reminderHour?: number } = {}
+  options: {
+    isTest?: boolean;
+    profileName?: string;
+    reminderHour?: number;
+    weatherAlert?: WeatherAlert | null;
+  } = {}
 ): PushNotificationPayload {
   const isTest = Boolean(options.isTest);
   const cleanName = options.profileName?.trim() || "";
@@ -393,13 +431,18 @@ export function buildPushPayload(
   const hourLabel = formatReminderHourLabel(
     options.reminderHour ?? DEFAULT_REMINDER_HOUR
   );
+  const weatherSuffix = options.weatherAlert
+    ? ` · ${options.weatherAlert.shortBanner}`
+    : "";
 
   if (duePlants.length === 0) {
     return {
       title: `Τα Φυτά μου — Δοκιμή ειδοποίησης`,
-      body: cleanName
-        ? `${cleanName}, οι καθημερινές ειδοποιήσεις στις ${hourLabel} λειτουργούν κανονικά!`
-        : `Οι καθημερινές ειδοποιήσεις στις ${hourLabel} λειτουργούν κανονικά!`,
+      body:
+        (cleanName
+          ? `${cleanName}, οι καθημερινές ειδοποιήσεις στις ${hourLabel} λειτουργούν κανονικά!`
+          : `Οι καθημερινές ειδοποιήσεις στις ${hourLabel} λειτουργούν κανονικά!`) +
+        weatherSuffix,
       url: "/",
       tag: "fyta-test-reminder",
     };
@@ -409,7 +452,7 @@ export function buildPushPayload(
     const plant = duePlants[0];
     return {
       title: `${prefix}${namePrefix}Πότισμα σήμερα: ${plant.name}`,
-      body: `${plant.checkDepthLabel} · ${plant.waterDisplay}`,
+      body: `${plant.checkDepthLabel} · ${plant.waterDisplay}${weatherSuffix}`,
       url: `/plants/${plant.id}`,
       tag: isTest ? "fyta-test-reminder" : "fyta-daily-reminder",
     };
@@ -424,7 +467,7 @@ export function buildPushPayload(
 
   return {
     title: `${prefix}${namePrefix}${duePlants.length} φυτά θέλουν έλεγχο σήμερα`,
-    body: `${previewNames}${suffix}`,
+    body: `${previewNames}${suffix}${weatherSuffix}`,
     url: "/",
     tag: isTest ? "fyta-test-reminder" : "fyta-daily-reminder",
   };

@@ -1,5 +1,6 @@
-import { getAthensMonth } from "./dates";
+import { getAthensMonth, getAthensToday } from "./dates";
 import { sanitizePlantDiagnosis } from "./diagnosis";
+import { computeSeasonalCareTips } from "./seasonal-care";
 import {
   NoDrainageSensitivity,
   PlantCareProfile,
@@ -667,6 +668,16 @@ export function calculateWateringPlan(
     careProfile,
   });
   const checkDepthLabel = formatDepthRangeLabel(profile, depth.minCm, depth.maxCm);
+  const month = getAthensMonth(now);
+  const todayYmd = getAthensToday(now);
+  const seasonalCare = computeSeasonalCareTips({
+    profile,
+    location: input.location,
+    season,
+    month,
+    todayYmd,
+    frequencyDays,
+  });
 
   return {
     frequencyDays,
@@ -679,5 +690,9 @@ export function calculateWateringPlan(
     profileLabel: PROFILE_LABELS[profile],
     drainageTip,
     careTip: careProfile?.careTip ?? null,
+    fertilizingTip: seasonalCare.fertilizingTip,
+    fertilizingSchedule: seasonalCare.fertilizingSchedule,
+    rotationTip: seasonalCare.rotationTip,
+    rotationSchedule: seasonalCare.rotationSchedule,
   };
 }

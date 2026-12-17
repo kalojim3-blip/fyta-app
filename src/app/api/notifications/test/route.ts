@@ -19,7 +19,13 @@ import {
   resolveProfileEmail,
 } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
-import { DEFAULT_REMINDER_HOUR, PlantRow } from "@/lib/types";
+import {
+  DEFAULT_REMINDER_HOUR,
+  DEFAULT_WEATHER_CITY,
+  PlantRow,
+  WeatherAlert,
+} from "@/lib/types";
+import { getWeatherAlertForCity } from "@/lib/weather";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -60,11 +66,14 @@ export async function POST() {
     );
   }
 
-  const duePlants = buildDuePlantReminders((plantsData ?? []) as PlantRow[], now);
+  const profilePlants = (plantsData ?? []) as PlantRow[];
+  const duePlants = buildDuePlantReminders(profilePlants, now);
+  const hasBalconyPlants = profilePlants.some((p) => p.location === "balcony");
 
   let targetEmail = getNotificationEmail();
   let profileName: string | undefined;
   let reminderHour = DEFAULT_REMINDER_HOUR;
+  let weatherCity = DEFAULT_WEATHER_CITY;
   let schemaHasColumns = true;
   let subscriptions = [] as ReturnType<typeof sanitizePushSubscriptionsList>;
 
@@ -72,6 +81,7 @@ export async function POST() {
     targetEmail = resolveProfileEmail(auth.profile);
     profileName = auth.profile.name;
     reminderHour = auth.profile.reminder_hour;
+    weatherCity = auth.profile.weather_city;
     subscriptions = sanitizePushSubscriptionsList(auth.profile.push_subscriptions);
   } else {
     const { data: settingsData, error: settingsError } = await supabase
@@ -89,6 +99,12 @@ export async function POST() {
     }
   }
 
+  let weatherAlert: WeatherAlert | null = null;
+  if (hasBalconyPlants) {
+    const weatherRes = await getWeatherAlertForCity(weatherCity);
+    weatherAlert = weatherRes.alert;
+  }
+
   let emailSent = false;
   let emailError: string | undefined;
 
@@ -99,6 +115,7 @@ export async function POST() {
       isTest: true,
       profileName,
       reminderHour,
+      weatherAlert,
     });
     const res = await sendReminderEmail({
       to: targetEmail,
@@ -119,6 +136,7 @@ export async function POST() {
       isTest: true,
       profileName,
       reminderHour,
+      weatherAlert,
     });
     const pushRes = await sendPushNotifications(subscriptions, pushPayload);
     pushSent = pushRes.sentCount;

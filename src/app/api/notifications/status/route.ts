@@ -14,7 +14,7 @@ import {
   resolveProfileEmail,
 } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
-import { DEFAULT_REMINDER_HOUR } from "@/lib/types";
+import { DEFAULT_REMINDER_HOUR, DEFAULT_WEATHER_CITY } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,6 +52,7 @@ export async function GET() {
       vapidPublicKey: getVapidPublicKey(),
       pushSubscriptionCount,
       reminderHour: auth.profile.reminder_hour,
+      weatherCity: auth.profile.weather_city,
       lastReminderSentDate: auth.profile.last_reminder_sent_date,
       schemaReady: true,
     });
@@ -96,6 +97,7 @@ export async function GET() {
     vapidPublicKey: getVapidPublicKey(),
     pushSubscriptionCount,
     reminderHour: DEFAULT_REMINDER_HOUR,
+    weatherCity: DEFAULT_WEATHER_CITY,
     lastReminderSentDate,
     schemaReady,
   });

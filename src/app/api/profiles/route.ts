@@ -11,9 +11,11 @@ import {
 } from "@/lib/notifications";
 import {
   insertProfileSafely,
+  isValidWeatherCityInput,
   normalizeAvatarColor,
   normalizeAvatarIcon,
   normalizeReminderHour,
+  normalizeWeatherCity,
   resolveAuthenticatedProfile,
   toPublicProfile,
 } from "@/lib/profiles-server";
@@ -91,6 +93,7 @@ export async function POST(req: Request) {
       avatar_color?: string;
       avatar_icon?: string;
       reminder_hour?: number | string;
+      weather_city?: string;
     };
 
     const name = typeof body.name === "string" ? body.name.trim() : "";
@@ -99,6 +102,13 @@ export async function POST(req: Request) {
     const avatarColor = normalizeAvatarColor(body.avatar_color);
     const avatarIcon = normalizeAvatarIcon(body.avatar_icon);
     const reminderHour = normalizeReminderHour(body.reminder_hour);
+    if (body.weather_city !== undefined && !isValidWeatherCityInput(body.weather_city)) {
+      return NextResponse.json(
+        { error: "Επιλέξτε μία από τις διαθέσιμες πόλεις (Κομοτηνή, Θεσσαλονίκη, Αθήνα)." },
+        { status: 400 }
+      );
+    }
+    const weatherCity = normalizeWeatherCity(body.weather_city);
 
     if (!isValidProfileName(name)) {
       return NextResponse.json(
@@ -141,6 +151,7 @@ export async function POST(req: Request) {
         avatar_color: avatarColor,
         avatar_icon: avatarIcon,
         reminder_hour: reminderHour,
+        weather_city: weatherCity,
         is_owner: false,
       }
     );

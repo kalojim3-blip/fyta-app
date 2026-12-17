@@ -20,6 +20,7 @@ import {
   normalizeAvatarColor,
   normalizeAvatarIcon,
   normalizeReminderHour,
+  normalizeWeatherCity,
   toPublicProfile,
 } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
@@ -64,6 +65,7 @@ export async function POST(req: Request) {
       avatar_icon?: string;
       avatar_color?: string;
       reminder_hour?: number | string;
+      weather_city?: string;
       pushSubscription?: unknown;
     };
 
@@ -73,6 +75,7 @@ export async function POST(req: Request) {
     const avatarIcon = normalizeAvatarIcon(body.avatar_icon);
     const avatarColor = normalizeAvatarColor(body.avatar_color);
     const reminderHour = normalizeReminderHour(body.reminder_hour);
+    const weatherCity = normalizeWeatherCity(body.weather_city);
     const validPush = sanitizePushSubscription(body.pushSubscription);
 
     if (!isValidProfileName(name)) {
@@ -134,6 +137,7 @@ export async function POST(req: Request) {
         avatar_color: avatarColor,
         avatar_icon: avatarIcon,
         reminder_hour: reminderHour,
+        weather_city: weatherCity,
         is_owner: isOwner,
         push_subscriptions: validPush ? [validPush] : [],
       });

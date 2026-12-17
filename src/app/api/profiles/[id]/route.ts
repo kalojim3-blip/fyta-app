@@ -8,9 +8,11 @@ import {
 import { deletePlantPhoto } from "@/lib/plants-server";
 import {
   isValidReminderHourInput,
+  isValidWeatherCityInput,
   normalizeAvatarColor,
   normalizeAvatarIcon,
   normalizeReminderHour,
+  normalizeWeatherCity,
   resolveAuthenticatedProfile,
   toPublicProfile,
   updateProfileSafely,
@@ -61,6 +63,7 @@ export async function PATCH(req: Request, context: RouteContext) {
       avatar_color?: string;
       avatar_icon?: string;
       reminder_hour?: number | string;
+      weather_city?: string;
       newPin?: string;
     };
 
@@ -116,6 +119,16 @@ export async function PATCH(req: Request, context: RouteContext) {
         );
       }
       updates.reminder_hour = normalizeReminderHour(body.reminder_hour);
+    }
+
+    if (body.weather_city !== undefined) {
+      if (!isValidWeatherCityInput(body.weather_city)) {
+        return NextResponse.json(
+          { error: "Επιλέξτε έγκυρη πόλη καιρού (Κομοτηνή, Θεσσαλονίκη ή Αθήνα)." },
+          { status: 400 }
+        );
+      }
+      updates.weather_city = normalizeWeatherCity(body.weather_city);
     }
 
     if (typeof body.newPin === "string" && body.newPin.trim().length > 0) {

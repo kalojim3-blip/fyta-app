@@ -2,6 +2,7 @@ import { SupabaseClient } from "@supabase/supabase-js";
 import { getSessionInfo } from "./auth";
 import { getNotificationEmail } from "./notifications";
 import {
+  isValidWeatherCityInput,
   ProfileAvatarColor,
   ProfileAvatarIcon,
   ProfileLoginOption,
@@ -10,6 +11,8 @@ import {
   resolveProfileAvatar,
   resolveProfileTheme,
   resolveReminderHour,
+  resolveWeatherCity,
+  WeatherCity,
 } from "./types";
 
 export function normalizeAvatarColor(raw: unknown): ProfileAvatarColor {
@@ -23,6 +26,12 @@ export function normalizeAvatarIcon(raw: unknown): ProfileAvatarIcon {
 export function normalizeReminderHour(raw: unknown): number {
   return resolveReminderHour(raw);
 }
+
+export function normalizeWeatherCity(raw: unknown): WeatherCity {
+  return resolveWeatherCity(raw);
+}
+
+export { isValidWeatherCityInput };
 
 export function isValidReminderHourInput(raw: unknown): boolean {
   if (typeof raw === "number") {
@@ -58,6 +67,21 @@ export function isMissingReminderHourColumnError(
   if (!error) return false;
   const msg = (error.message || "").toLowerCase();
   if (!msg.includes("reminder_hour")) return false;
+  return (
+    error.code === "42703" ||
+    error.code === "PGRST204" ||
+    msg.includes("does not exist") ||
+    msg.includes("schema cache") ||
+    msg.includes("could not find")
+  );
+}
+
+export function isMissingWeatherCityColumnError(
+  error: { code?: string; message?: string } | null | undefined
+): boolean {
+  if (!error) return false;
+  const msg = (error.message || "").toLowerCase();
+  if (!msg.includes("weather_city")) return false;
   return (
     error.code === "42703" ||
     error.code === "PGRST204" ||
@@ -116,6 +140,7 @@ export function toPublicProfile(profile: ProfileRow): PublicProfile {
     avatar_color: normalizeAvatarColor(profile.avatar_color),
     avatar_icon: normalizeAvatarIcon(profile.avatar_icon),
     reminder_hour: normalizeReminderHour(profile.reminder_hour),
+    weather_city: normalizeWeatherCity(profile.weather_city),
     is_owner: Boolean(profile.is_owner),
     created_at: profile.created_at,
   };
@@ -130,6 +155,7 @@ function normalizeProfileRow(raw: Record<string, unknown>): ProfileRow {
     avatar_color: normalizeAvatarColor(raw.avatar_color),
     avatar_icon: normalizeAvatarIcon(raw.avatar_icon),
     reminder_hour: normalizeReminderHour(raw.reminder_hour),
+    weather_city: normalizeWeatherCity(raw.weather_city),
     is_owner: Boolean(raw.is_owner),
     push_subscriptions: raw.push_subscriptions ?? [],
     last_reminder_sent_date:
@@ -158,7 +184,7 @@ export async function insertProfileSafely(
   const currentPayload = { ...payload };
   let avatarColumnMissing = false;
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
     const { data, error } = await supabase
       .from("profiles")
       .insert(currentPayload)
@@ -184,6 +210,11 @@ export async function insertProfileSafely(
       continue;
     }
 
+    if (isMissingWeatherCityColumnError(error) && "weather_city" in currentPayload) {
+      delete currentPayload.weather_city;
+      continue;
+    }
+
     return { data: null, error, avatarColumnMissing };
   }
 
@@ -202,7 +233,7 @@ export async function updateProfileSafely(
   const currentUpdates = { ...updates };
   let avatarColumnMissing = false;
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
     const { data, error } = await supabase
       .from("profiles")
       .update(currentUpdates)
@@ -226,6 +257,11 @@ export async function updateProfileSafely(
 
     if (isMissingReminderHourColumnError(error) && "reminder_hour" in currentUpdates) {
       delete currentUpdates.reminder_hour;
+      continue;
+    }
+
+    if (isMissingWeatherCityColumnError(error) && "weather_city" in currentUpdates) {
+      delete currentUpdates.weather_city;
       continue;
     }
 

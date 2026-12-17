@@ -14,7 +14,9 @@ import {
   Loader2,
   MapPin,
   RefreshCw,
+  RotateCw,
   Ruler,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
@@ -451,6 +453,23 @@ export default function PlantDetailPage({
                 <strong>Ποσότητα νερού:</strong> {plant.plan.waterDisplay}
               </span>
             </div>
+            {plant.plan.fertilizingSchedule && (
+              <div className="flex items-start gap-2.5">
+                <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#FFF2A6]" />
+                <span>
+                  <strong>Λίπανση:</strong>{" "}
+                  {plant.plan.fertilizingTip || plant.plan.fertilizingSchedule}
+                </span>
+              </div>
+            )}
+            {plant.plan.rotationSchedule && (
+              <div className="flex items-start gap-2.5">
+                <RotateCw className="mt-0.5 h-4 w-4 shrink-0 text-[#B8EBFF]" />
+                <span>
+                  <strong>Περιστροφή:</strong> {plant.plan.rotationSchedule}
+                </span>
+              </div>
+            )}
           </div>
 
           {plant.plan.drainageTip && (
