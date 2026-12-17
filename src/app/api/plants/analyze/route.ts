@@ -76,7 +76,14 @@ export async function POST(req: Request) {
       Buffer.from(arrayBuffer),
       photo.type
     );
-    analysis.speciesCandidates = await attachWikipediaPreviews(analysis.speciesCandidates);
+    const [primaryWithPreviews, secondaryWithPreviews] = await Promise.all([
+      attachWikipediaPreviews(analysis.speciesCandidates),
+      analysis.secondarySpeciesCandidates?.length
+        ? attachWikipediaPreviews(analysis.secondarySpeciesCandidates)
+        : Promise.resolve(analysis.secondarySpeciesCandidates ?? []),
+    ]);
+    analysis.speciesCandidates = primaryWithPreviews;
+    analysis.secondarySpeciesCandidates = secondaryWithPreviews;
 
     return NextResponse.json({ analysis });
   } catch {

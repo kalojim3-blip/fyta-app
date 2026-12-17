@@ -111,6 +111,8 @@ export async function POST(req: Request, context: RouteContext) {
       name: existing.name,
       recognizedSpecies: existing.care_profile?.recognizedSpecies,
       scientificName: existing.care_profile?.scientificName,
+      companionSpecies: existing.care_profile?.companionPlant?.name,
+      companionScientificName: existing.care_profile?.companionPlant?.scientificName,
       potSize: existing.pot_size,
       potMaterial: existing.pot_material,
       hasDrainage: existing.has_drainage,

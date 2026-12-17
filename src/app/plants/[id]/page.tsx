@@ -4,6 +4,7 @@ import React, { use, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   ArrowLeft,
   Calendar,
   Clock,
@@ -366,6 +367,7 @@ export default function PlantDetailPage({
                   {plant.name}
                 </h1>
                 <p className="text-xs font-semibold text-white/95">
+                  {plant.plan.isCompanionPot ? "2 φυτά μαζί · " : ""}
                   {plant.plan.profileLabel}
                   {roomBadge ? ` · ${roomBadge}` : ""}
                 </p>
@@ -393,6 +395,7 @@ export default function PlantDetailPage({
                 <div>
                   <h1 className="font-display text-2xl font-extrabold">{plant.name}</h1>
                   <p className="text-xs font-semibold text-white/90">
+                    {plant.plan.isCompanionPot ? "2 φυτά μαζί · " : ""}
                     {plant.plan.profileLabel}
                     {roomBadge ? ` · ${roomBadge}` : ""}
                   </p>
@@ -476,6 +479,19 @@ export default function PlantDetailPage({
             <p className="rounded-2xl border border-white/30 bg-black/25 px-3 py-2 text-xs font-semibold text-[#FFEAB0]">
               {plant.plan.drainageTip}
             </p>
+          )}
+
+          {plant.plan.isCompanionPot && plant.plan.companionAdvice && (
+            <div
+              className={`flex items-start gap-2 rounded-2xl border px-3 py-2 text-xs font-semibold ${
+                plant.plan.companionCompatibility === "incompatible"
+                  ? "border-red-300/60 bg-red-950/60 text-[#FFD9D4]"
+                  : "border-white/35 bg-black/25 text-[#FFF2A6]"
+              }`}
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{plant.plan.companionAdvice}</span>
+            </div>
           )}
 
           {plant.plan.careTip && (
@@ -580,6 +596,17 @@ export default function PlantDetailPage({
               {LOCATION_LABELS[plant.location]}
             </dd>
           </div>
+          {plant.plan.isCompanionPot && plant.plan.companionPlantName && (
+            <div className="ghibli-soft-box col-span-2 p-3">
+              <dt className="text-xs font-medium text-[var(--ink-secondary)]">
+                Σύνθεση (2 φυτά μαζί)
+              </dt>
+              <dd className="mt-0.5 font-bold text-[var(--ink-primary)]">
+                {(plant.care_profile?.recognizedSpecies || plant.name)} &{" "}
+                {plant.plan.companionPlantName}
+              </dd>
+            </div>
+          )}
           {plant.room && (
             <div className="ghibli-soft-box col-span-2 p-3">
               <dt className="text-xs font-medium text-[var(--ink-secondary)]">

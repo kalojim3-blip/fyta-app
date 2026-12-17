@@ -572,6 +572,11 @@ export default function TodayPage() {
                                 {roomBadge}
                               </span>
                             )}
+                            {plant.plan.isCompanionPot && (
+                              <span className="rounded-full border border-[var(--btn-primary-border)]/40 bg-[var(--surface-tinted)] px-2 py-0.5 text-[11px] font-extrabold text-[var(--ink-primary)]">
+                                2 φυτά μαζί
+                              </span>
+                            )}
                             {plant.is_overdue ? (
                               <span className="rounded-full border border-black/15 bg-gradient-to-r from-[var(--accent-warm)] to-[var(--accent-warm-to)] px-2.5 py-0.5 font-extrabold text-white shadow-2xs">
                                 Καθυστέρηση {overdueDays}{" "}
@@ -604,6 +609,13 @@ export default function TodayPage() {
                             {plant.plan.drainageTip}
                           </p>
                         )}
+                        {plant.plan.isCompanionPot &&
+                          plant.plan.companionCompatibility === "incompatible" &&
+                          plant.plan.companionAdvice && (
+                            <p className="text-[11px] font-bold text-[var(--accent-warm-text)]">
+                              2 φυτά με αντίθετες ανάγκες — προτείνεται διαχωρισμός.
+                            </p>
+                          )}
                         {plant.plan.fertilizingTip &&
                           !(plant.location === "balcony" && activeHeatwaveForBalcony) && (
                             <div className="flex items-start gap-2 text-[var(--ink-primary)]">

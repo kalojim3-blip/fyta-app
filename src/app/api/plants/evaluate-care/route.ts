@@ -69,11 +69,21 @@ export async function POST(req: Request) {
 
     const scientificName =
       typeof body.scientificName === "string" ? body.scientificName.trim() : undefined;
+    const companionName =
+      typeof body.companionName === "string"
+        ? body.companionName.trim().slice(0, 80) || undefined
+        : undefined;
+    const companionScientificName =
+      typeof body.companionScientificName === "string"
+        ? body.companionScientificName.trim().slice(0, 100) || undefined
+        : undefined;
     const notes = typeof body.notes === "string" ? body.notes.trim() : undefined;
 
     const result = await evaluatePlantCareWithGemini({
       name,
       scientificName,
+      companionName,
+      companionScientificName,
       potSize: potSize as PotSize,
       potMaterial: potMaterial as PotMaterial,
       hasDrainage: body.hasDrainage,

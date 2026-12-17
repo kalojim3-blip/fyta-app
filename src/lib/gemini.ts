@@ -2,6 +2,11 @@ import {
   buildFallbackAnalysis,
   DEFAULT_SPECIES_CANDIDATES,
 } from "./analysis-defaults";
+import {
+  assessSpeciesCompatibility,
+  computeBalancedCompanionCareProfile,
+  sanitizeCompanionCompatibility,
+} from "./companion";
 import { sanitizePlantDiagnosis } from "./diagnosis";
 import {
   CareEvaluationResult,
@@ -54,49 +59,57 @@ export const DEFAULT_GEMINI_CARE_MODELS: GeminiModelConfig[] = [
 const ALL_POT_SIZES: PotSize[] = ["md", "sm", "lg", "xs", "xl"];
 const ALL_POT_MATERIALS: PotMaterial[] = ["plastic", "terracotta", "ceramic"];
 
+const SPECIES_CANDIDATE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    name: { type: "STRING" },
+    scientificName: { type: "STRING" },
+    subtitle: { type: "STRING" },
+    careProfile: {
+      type: "OBJECT",
+      properties: {
+        speciesProfile: {
+          type: "STRING",
+          enum: ["succulent", "thirsty", "mediterranean", "tropical"],
+        },
+        baseFrequencyDays: { type: "INTEGER" },
+        checkDepthMinCm: { type: "INTEGER" },
+        checkDepthMaxCm: { type: "INTEGER" },
+        checkDepthLabel: { type: "STRING" },
+        waterFactor: { type: "NUMBER" },
+        noDrainageSensitivity: {
+          type: "STRING",
+          enum: ["low", "medium", "high"],
+        },
+        careTip: { type: "STRING" },
+      },
+      required: [
+        "speciesProfile",
+        "baseFrequencyDays",
+        "checkDepthMinCm",
+        "checkDepthMaxCm",
+        "checkDepthLabel",
+        "waterFactor",
+        "noDrainageSensitivity",
+      ],
+    },
+  },
+  required: ["name", "scientificName", "subtitle", "careProfile"],
+};
+
 const GEMINI_RESPONSE_SCHEMA = {
   type: "OBJECT",
   properties: {
     plantDetected: { type: "BOOLEAN" },
+    twoPlantsDetected: { type: "BOOLEAN" },
+    twoPlantsReason: { type: "STRING" },
     speciesCandidates: {
       type: "ARRAY",
-      items: {
-        type: "OBJECT",
-        properties: {
-          name: { type: "STRING" },
-          scientificName: { type: "STRING" },
-          subtitle: { type: "STRING" },
-          careProfile: {
-            type: "OBJECT",
-            properties: {
-              speciesProfile: {
-                type: "STRING",
-                enum: ["succulent", "thirsty", "mediterranean", "tropical"],
-              },
-              baseFrequencyDays: { type: "INTEGER" },
-              checkDepthMinCm: { type: "INTEGER" },
-              checkDepthMaxCm: { type: "INTEGER" },
-              checkDepthLabel: { type: "STRING" },
-              waterFactor: { type: "NUMBER" },
-              noDrainageSensitivity: {
-                type: "STRING",
-                enum: ["low", "medium", "high"],
-              },
-              careTip: { type: "STRING" },
-            },
-            required: [
-              "speciesProfile",
-              "baseFrequencyDays",
-              "checkDepthMinCm",
-              "checkDepthMaxCm",
-              "checkDepthLabel",
-              "waterFactor",
-              "noDrainageSensitivity",
-            ],
-          },
-        },
-        required: ["name", "scientificName", "subtitle", "careProfile"],
-      },
+      items: SPECIES_CANDIDATE_SCHEMA,
+    },
+    secondarySpeciesCandidates: {
+      type: "ARRAY",
+      items: SPECIES_CANDIDATE_SCHEMA,
     },
     potSizeRanking: {
       type: "ARRAY",
@@ -124,6 +137,7 @@ const GEMINI_RESPONSE_SCHEMA = {
   },
   required: [
     "plantDetected",
+    "twoPlantsDetected",
     "speciesCandidates",
     "potSizeRanking",
     "potMaterialRanking",
@@ -137,7 +151,10 @@ const ANALYSIS_PROMPT = `Είσαι έμπειρος γεωπόνος και β�
 
 Οδηγίες ανάλυσης:
 1. plantDetected: true αν φαίνεται φυτό στη φωτογραφία, αλλιώς false.
-2. speciesCandidates: Δώσε 3 έως 4 πιο πιθανές επιλογές είδους φυτού με κοινό ελληνικό όνομα (π.χ. "Μονστέρα", "Πόθος", "Σπαθίφυλλο", "Φίκος Ελάστικα"), με πρώτη τη μεγαλύτερη πιθανότητα.
+2. twoPlantsDetected: true ΜΟΝΟ αν φαίνονται ξεκάθαρα ΔΥΟ διαφορετικά είδη φυτών φυτεμένα μέσα στην ΙΔΙΑ γλάστρα (όχι απλώς πολλά φύλλα/κλαδιά του ίδιου φυτού, και όχι μια άλλη ξεχωριστή γλάστρα στο φόντο). Αλλιώς false.
+   - twoPlantsReason: αν twoPlantsDetected=true, πολύ σύντομη εξήγηση στα Ελληνικά (έως 90 χαρακτήρες, π.χ. "Φαίνονται δύο διαφορετικά φυτά μέσα στην ίδια γλάστρα.").
+   - secondarySpeciesCandidates: αν twoPlantsDetected=true, δώσε 3 έως 4 υποψήφια είδη για το 2ο φυτό (διαφορετικό από το 1ο) με την ίδια δομή. Αν twoPlantsDetected=false, επέστρεψε κενή λίστα [].
+3. speciesCandidates: Δώσε 3 έως 4 πιο πιθανές επιλογές είδους για το κύριο (1ο) φυτό με κοινό ελληνικό όνομα (π.χ. "Μονστέρα", "Πόθος", "Σπαθίφυλλο", "Φίκος Ελάστικα"), με πρώτη τη μεγαλύτερη πιθανότητα.
    - scientificName: Επίσημη λατινική βοτανική ονομασία (π.χ. "Monstera deliciosa", "Strelitzia reginae", "Epipremnum aureum").
    - subtitle: Πολύ σύντομη ελληνική περιγραφή (έως 65 χαρακτήρες).
    - careProfile για κάθε υποψήφιο είδος:
@@ -148,16 +165,16 @@ const ANALYSIS_PROMPT = `Είσαι έμπειρος γεωπόνος και β�
      - waterFactor: αριθμός 0.6..1.3 (σχετική ανάγκη ποσότητας νερού, 1.0 = κανονική, 0.7 = παχύφυτο, 1.15 = υδρόφιλο)
      - noDrainageSensitivity: "low" | "medium" | "high" (πόσο κινδυνεύει αν η γλάστρα δεν έχει τρύπες)
      - careTip: μία σύντομη πρακτική συμβουλή στα Ελληνικά (έως 140 χαρακτήρες).
-3. potSizeRanking: Διάταξη των 4 πιο πιθανών μεγεθών γλάστρας από:
+4. potSizeRanking: Διάταξη των 4 πιο πιθανών μεγεθών γλάστρας από:
    - "xs": Πολύ μικρή (έως 10 εκ. διάμετρος)
    - "sm": Μικρή (11–15 εκ.)
    - "md": Μεσαία (16–22 εκ.)
    - "lg": Μεγάλη (23–30 εκ.)
    - "xl": Πολύ μεγάλη δαπέδου (31+ εκ.)
-4. potMaterialRanking: Διάταξη των 3 υλικών ("plastic", "terracotta", "ceramic") από το πιο πιθανό στο λιγότερο πιθανό.
-5. hasDrainage: true αν φαίνεται πιατάκι, γλάστρα φυτωρίου με τρύπες ή κλασική πήλινη/πλαστική με αποστράγγιση, false αν φαίνεται κλειστό διακοσμητικό κασπό χωρίς τρύπες.
-6. location: "indoor" (εσωτερικός χώρος) ή "balcony" (μπαλκόνι / εξωτερικός χώρος) με βάση το φόντο και το φως.
-7. potSizeReason, potMaterialReason, drainageReason, locationReason: πολύ σύντομες αιτιολογήσεις στα Ελληνικά (έως 90 χαρακτήρες η καθεμία).`;
+5. potMaterialRanking: Διάταξη των 3 υλικών ("plastic", "terracotta", "ceramic") από το πιο πιθανό στο λιγότερο πιθανό.
+6. hasDrainage: true αν φαίνεται πιατάκι, γλάστρα φυτωρίου με τρύπες ή κλασική πήλινη/πλαστική με αποστράγγιση, false αν φαίνεται κλειστό διακοσμητικό κασπό χωρίς τρύπες.
+7. location: "indoor" (εσωτερικός χώρος) ή "balcony" (μπαλκόνι / εξωτερικός χώρος) με βάση το φόντο και το φως.
+8. potSizeReason, potMaterialReason, drainageReason, locationReason: πολύ σύντομες αιτιολογήσεις στα Ελληνικά (έως 90 χαρακτήρες η καθεμία).`;
 
 function extractJsonPayload(raw: unknown): Record<string, unknown> | null {
   if (raw && typeof raw === "object" && !Array.isArray(raw)) {
@@ -345,6 +362,30 @@ export function parseAndNormalizeGeminiAnalysis(
     typeof obj.plantDetected === "boolean" ? obj.plantDetected : true;
 
   const speciesCandidates = normalizeSpeciesCandidates(obj.speciesCandidates);
+  const twoPlantsDetected =
+    typeof obj.twoPlantsDetected === "boolean" ? obj.twoPlantsDetected : false;
+  const twoPlantsReason = twoPlantsDetected
+    ? cleanShortGreekText(obj.twoPlantsReason, 130)
+    : undefined;
+
+  let secondarySpeciesCandidates: SpeciesCandidate[] = [];
+  if (twoPlantsDetected) {
+    const normalizedSecondary = normalizeSpeciesCandidates(
+      obj.secondarySpeciesCandidates
+    );
+    const primaryKey = speciesCandidates[0]?.name.toLocaleLowerCase("el-GR");
+    const hasExplicitSecondary =
+      Array.isArray(obj.secondarySpeciesCandidates) &&
+      obj.secondarySpeciesCandidates.length > 0;
+    if (!hasExplicitSecondary && primaryKey) {
+      secondarySpeciesCandidates = normalizedSecondary.filter(
+        (c) => c.name.toLocaleLowerCase("el-GR") !== primaryKey
+      );
+    } else {
+      secondarySpeciesCandidates = normalizedSecondary;
+    }
+  }
+
   const potSizeRanking = normalizeRankedList<PotSize>(
     obj.potSizeRanking,
     ALL_POT_SIZES,
@@ -378,6 +419,9 @@ export function parseAndNormalizeGeminiAnalysis(
     drainageReason: cleanShortGreekText(obj.drainageReason, 110),
     location,
     locationReason: cleanShortGreekText(obj.locationReason, 110),
+    twoPlantsDetected,
+    ...(twoPlantsReason ? { twoPlantsReason } : {}),
+    secondarySpeciesCandidates,
   };
 }
 
@@ -444,7 +488,7 @@ export async function analyzePlantPhotoWithGemini(
             ],
             generationConfig: {
               temperature: 0.2,
-              maxOutputTokens: 1400,
+              maxOutputTokens: 2400,
               responseMimeType: "application/json",
               responseSchema: GEMINI_RESPONSE_SCHEMA,
             },
@@ -482,6 +526,8 @@ export async function analyzePlantPhotoWithGemini(
 export interface CareEvaluationInput {
   name: string;
   scientificName?: string;
+  companionName?: string;
+  companionScientificName?: string;
   displayName?: string;
   potSize: PotSize;
   potMaterial: PotMaterial;
@@ -525,6 +571,11 @@ const CARE_EVALUATION_SCHEMA = {
       required: ["winter", "spring", "summer", "autumn"],
     },
     careTip: { type: "STRING" },
+    companionCompatibility: {
+      type: "STRING",
+      enum: ["compatible", "caution", "incompatible"],
+    },
+    companionAdvice: { type: "STRING" },
   },
   required: [
     "recognizedSpecies",
@@ -542,25 +593,48 @@ function buildCareEvaluationPrompt(input: CareEvaluationInput): string {
   const speciesLine = input.scientificName?.trim()
     ? `${input.name} (${input.scientificName.trim()})`
     : input.name;
+  const companionName = input.companionName?.trim();
+  const companionLine = companionName
+    ? input.companionScientificName?.trim()
+      ? `${companionName} (${input.companionScientificName.trim()})`
+      : companionName
+    : "";
   const displayLine =
     input.displayName && input.displayName.trim() !== input.name.trim()
       ? `\n- Προσωπικό όνομα φυτού: ${input.displayName.trim()}`
       : "";
   const notesLine = input.notes?.trim() ? `\n- Σημειώσεις χρήστη: ${input.notes.trim()}` : "";
 
-  return `Είσαι έμπειρος γεωπόνος στην Ελλάδα και υπολογίζεις εξατομικευμένο πρόγραμμα φροντίδας για το παρακάτω επιβεβαιωμένο φυτό.
+  const speciesSection = companionName
+    ? `- 1ο φυτό στην ίδια γλάστρα: ${speciesLine}\n- 2ο φυτό στην ίδια γλάστρα: ${companionLine}`
+    : `- Είδος: ${speciesLine}`;
+
+  const companionInstructions = companionName
+    ? `\n\nΕιδικές οδηγίες για 2 φυτά στην ίδια γλάστρα:
+- Αυτά τα ΔΥΟ φυτά ζουν μαζί μέσα στην ΙΔΙΑ γλάστρα και μοιράζονται το ίδιο χώμα.
+- Υπολόγισε την ΠΙΟ ΙΣΟΡΡΟΠΗΜΕΝΗ φροντίδα (baseFrequencyDays, waterFactor, seasonalDepthCm, noDrainageSensitivity) που σέβεται και προστατεύει ΚΑΙ τα δύο φυτά (ώστε να μη σαπίσει το πιο ευαίσθητο και να μη διψάσει υπερβολικά το άλλο).
+- companionCompatibility:
+  - "compatible": έχουν παρόμοιες/συμβατές ανάγκες στην ίδια γλάστρα.
+  - "caution": θέλουν ήπια προσοχή & ισορροπία στο πότισμα.
+  - "incompatible": έχουν αντίθετες ανάγκες (π.χ. παχύφυτο με υδρόφιλο) και συμφέρει να χωριστούν.
+- companionAdvice: 1–2 σύντομες, ξεκάθαρες προτάσεις στα Ελληνικά (έως 240 χαρακτήρες) για τη συγκατοίκησή τους. Αν είναι ασύμβατα, πες καθαρά ότι συμφέρει να μεταφυτευτούν σε ξεχωριστές γλάστρες μόλις γίνει εφικτό και δώσε πρακτική συμβουλή μέχρι τότε.`
+    : "";
+
+  return `Είσαι έμπειρος γεωπόνος στην Ελλάδα και υπολογίζεις εξατομικευμένο πρόγραμμα φροντίδας για ${
+    companionName ? "αυτή τη γλάστρα με 2 φυτά" : "το παρακάτω επιβεβαιωμένο φυτό"
+  }.
 Απάντησε ΑΠΟΚΛΕΙΣΤΙΚΑ στα Ελληνικά (εκτός από το scientificName και τα τεχνικά enums) σε έγκυρο JSON.
 
 Στοιχεία φυτού:
-- Είδος: ${speciesLine}${displayLine}
+${speciesSection}${displayLine}
 - Μέγεθος γλάστρας: ${POT_SIZE_LABELS[input.potSize]} — ${POT_DEPTH_DESCRIPTIONS[input.potSize]}
 - Υλικό γλάστρας: ${POT_MATERIAL_LABELS[input.potMaterial]}
 - Αποστράγγιση: ${input.hasDrainage ? "Ναι, έχει τρύπες στον πάτο" : "Όχι, κλειστή γλάστρα χωρίς τρύπες"}
-- Θέση: ${LOCATION_LABELS[input.location]}${notesLine}
+- Θέση: ${LOCATION_LABELS[input.location]}${notesLine}${companionInstructions}
 
 Οδηγίες υπολογισμού:
-1. recognizedSpecies: Καθαρό κοινό ελληνικό όνομα είδους.
-2. scientificName: Επίσημη λατινική ονομασία (αν είναι γνωστή).
+1. recognizedSpecies: Καθαρό κοινό ελληνικό όνομα ${companionName ? "του 1ου φυτού" : "είδους"}.
+2. scientificName: Επίσημη λατινική ονομασία ${companionName ? "του 1ου φυτού " : ""}(αν είναι γνωστή).
 3. speciesProfile: "succulent" | "thirsty" | "mediterranean" | "tropical".
 4. baseFrequencyDays: ακέραιος 2..28 (βασικό διάστημα ελέγχου σε ημέρες την Άνοιξη για μεσαία κεραμική γλάστρα εσωτερικού χώρου με τρύπες — η εφαρμογή προσαρμόζει επιπλέον αυτόματα για μέγεθος, υλικό, εποχή, αποστράγγιση και θέση).
 5. waterFactor: αριθμός 0.55..1.35 (σχετική ανάγκη δόσης νερού: 0.65-0.75 για παχύφυτα, 1.0 κανονική, 1.15-1.25 για υδρόφιλα).
@@ -570,14 +644,25 @@ function buildCareEvaluationPrompt(input: CareEvaluationInput): string {
    - spring (Άνοιξη): ενδιάμεσο βάθος ελέγχου.
    - summer (Καλοκαίρι): πιο ρηχός έλεγχος λόγω ενεργής ανάπτυξης & εξάτμισης (π.χ. Στρελίτσια σε γλάστρα 23–30 εκ.: 6–9 εκ.).
    - autumn (Φθινόπωρο): ενδιάμεσο προς χειμερινό βάθος.
-8. careTip: 1–2 σύντομες πρακτικές συμβουλές στα Ελληνικά (έως 200 χαρακτήρες) ειδικά για αυτό το φυτό στη συγκεκριμένη γλάστρα και θέση.`;
+8. careTip: 1–2 σύντομες πρακτικές συμβουλές στα Ελληνικά (έως 200 χαρακτήρες) ειδικά για ${
+    companionName ? "αυτόν τον συνδυασμό στη συγκεκριμένη γλάστρα και θέση" : "αυτό το φυτό στη συγκεκριμένη γλάστρα και θέση"
+  }.`;
 }
 
 function buildFallbackCareEvaluation(
   input: CareEvaluationInput,
   notice: string | null = null
 ): CareEvaluationResult {
-  const base = buildFallbackCareProfileForName(input.name);
+  const cleanCompanion = cleanShortGreekText(input.companionName, 80);
+  const base = cleanCompanion
+    ? computeBalancedCompanionCareProfile({
+        primaryName: input.name,
+        primaryScientificName: input.scientificName,
+        companionName: cleanCompanion,
+        companionScientificName: input.companionScientificName,
+        potSize: input.potSize,
+      })
+    : buildFallbackCareProfileForName(input.name);
   const seasons: SeasonKey[] = ["winter", "spring", "summer", "autumn"];
   const seasonalDepthCm = {
     winter: computeEffectiveCheckDepth({
@@ -733,6 +818,32 @@ export function parseAndNormalizeCareEvaluation(
     ),
   };
 
+  const cleanCompanionName = cleanShortGreekText(input.companionName, 80);
+  const cleanCompanionSci = cleanShortGreekText(input.companionScientificName, 100);
+  let companionFields: Pick<
+    PlantCareProfile,
+    "companionPlant" | "companionCompatibility" | "companionAdvice"
+  > = {};
+
+  if (cleanCompanionName) {
+    const companionProfile = detectSpeciesProfile(cleanCompanionName);
+    const fallbackAssessment = assessSpeciesCompatibility(
+      sanitizedBase.speciesProfile,
+      companionProfile
+    );
+    const parsedCompatibility = sanitizeCompanionCompatibility(obj.companionCompatibility);
+    const parsedAdvice = cleanShortGreekText(obj.companionAdvice, 260);
+    companionFields = {
+      companionPlant: {
+        name: cleanCompanionName,
+        ...(cleanCompanionSci ? { scientificName: cleanCompanionSci } : {}),
+        speciesProfile: companionProfile,
+      },
+      companionCompatibility: parsedCompatibility ?? fallbackAssessment.compatibility,
+      companionAdvice: parsedAdvice ?? fallbackAssessment.defaultAdvice,
+    };
+  }
+
   const careProfile: PlantCareProfile = {
     ...sanitizedBase,
     recognizedSpecies,
@@ -746,6 +857,7 @@ export function parseAndNormalizeCareEvaluation(
     evaluatedForDrainage: input.hasDrainage,
     evaluationModel: meta?.model,
     evaluatedAt: new Date().toISOString(),
+    ...companionFields,
   };
 
   return {
@@ -858,6 +970,8 @@ export interface PlantDiagnosisInput {
   name: string;
   recognizedSpecies?: string;
   scientificName?: string;
+  companionSpecies?: string;
+  companionScientificName?: string;
   potSize: PotSize;
   potMaterial: PotMaterial;
   hasDrainage: boolean;
@@ -917,6 +1031,13 @@ function buildPlantDiagnosisPrompt(input: PlantDiagnosisInput): string {
         ? `${input.name} (${input.scientificName})`
         : input.name;
 
+  const companionLine = input.companionSpecies?.trim()
+    ? `\n- Συγκατοικεί στην ίδια γλάστρα με: ${input.companionSpecies.trim()}${
+        input.companionScientificName?.trim()
+          ? ` (${input.companionScientificName.trim()})`
+          : ""
+      } (συνυπολόγισε πιθανή ασυμβατότητα υγρασίας ή ανταγωνισμό ριζών)`
+    : "";
   const roomLine = input.room?.trim() ? `\n- Δωμάτιο / Σημείο: ${input.room.trim()}` : "";
   const lastWateredLine = input.lastWateredLabel
     ? `\n- Τελευταίο πότισμα: ${input.lastWateredLabel}`
@@ -936,7 +1057,7 @@ function buildPlantDiagnosisPrompt(input: PlantDiagnosisInput): string {
 ΜΗΝ χρησιμοποιείς δύσκολους βοτανικούς ή χημικούς όρους και ΜΗΝ προτείνεις σκληρά χημικά φάρμακα — δώσε ήπιες, ασφαλείς οικιακές λύσεις (π.χ. έλεγχος χώματος, αλλαγή φωτός, αερισμός, καθάρισμα φύλλων με νωπό πανί ή λίγο διάλυμα πράσινου σαπουνιού, κλάδεμα ξερών φύλλων).
 
 Στοιχεία φυτού από την καρτέλα του:
-- Φυτό: ${speciesText}
+- Φυτό: ${speciesText}${companionLine}
 - Μέγεθος γλάστρας: ${POT_SIZE_LABELS[input.potSize]}
 - Υλικό γλάστρας: ${POT_MATERIAL_LABELS[input.potMaterial]}
 - Τρύπες αποστράγγισης: ${

@@ -48,6 +48,8 @@ export async function POST(_req: Request, context: RouteContext) {
       name: existing.care_profile?.recognizedSpecies || existing.name,
       displayName: existing.name,
       scientificName: existing.care_profile?.scientificName,
+      companionName: existing.care_profile?.companionPlant?.name,
+      companionScientificName: existing.care_profile?.companionPlant?.scientificName,
       potSize: existing.pot_size,
       potMaterial: existing.pot_material,
       hasDrainage: existing.has_drainage,

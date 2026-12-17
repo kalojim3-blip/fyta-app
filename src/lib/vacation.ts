@@ -27,6 +27,7 @@ export interface VacationWateringItem {
   checkDepthLabel: string;
   hasDrainage: boolean;
   drainageWarning: string | null;
+  companionWarning: string | null;
   notes: string | null;
 }
 
@@ -122,6 +123,10 @@ function createWateringItem(
     drainageWarning: plant.has_drainage
       ? null
       : "Προσοχή: γλάστρα χωρίς τρύπες, ρίξε λίγο-λίγο το νερό.",
+    companionWarning:
+      plant.plan.isCompanionPot && plant.plan.companionCompatibility === "incompatible"
+        ? "2 φυτά στην ίδια γλάστρα — προσοχή στο πότισμα."
+        : null,
     notes: cleanOptionalNote(plant.notes),
   };
 }
@@ -256,6 +261,9 @@ function formatMessagePlantBlock(item: VacationWateringItem): string[] {
   ];
   if (item.drainageWarning) {
     lines.push(`  ⚠️ ${item.drainageWarning}`);
+  }
+  if (item.companionWarning) {
+    lines.push(`  🪴 ${item.companionWarning}`);
   }
   if (item.notes) {
     lines.push(`  📝 Σημείωση: ${item.notes}`);

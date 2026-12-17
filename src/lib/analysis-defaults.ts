@@ -81,5 +81,7 @@ export function buildFallbackAnalysis(notice: string | null = null): PlantAnalys
     potMaterialRanking: ["plastic", "terracotta", "ceramic"],
     hasDrainage: true,
     location: "indoor",
+    twoPlantsDetected: false,
+    secondarySpeciesCandidates: [],
   };
 }

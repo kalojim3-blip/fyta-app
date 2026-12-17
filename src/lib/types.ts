@@ -371,6 +371,14 @@ export type SpeciesProfile = "succulent" | "thirsty" | "mediterranean" | "tropic
 
 export type NoDrainageSensitivity = "low" | "medium" | "high";
 
+export type CompanionCompatibility = "compatible" | "caution" | "incompatible";
+
+export interface CompanionPlantInfo {
+  name: string;
+  scientificName?: string;
+  speciesProfile?: SpeciesProfile;
+}
+
 export interface SeasonalDepthRange {
   minCm: number;
   maxCm: number;
@@ -423,6 +431,9 @@ export interface PlantCareProfile {
   evaluationModel?: string;
   evaluatedAt?: string;
   lastDiagnosis?: PlantDiagnosis | null;
+  companionPlant?: CompanionPlantInfo | null;
+  companionCompatibility?: CompanionCompatibility;
+  companionAdvice?: string;
 }
 
 export interface SpeciesCandidate {
@@ -454,6 +465,9 @@ export interface PlantAnalysisResult {
   drainageReason?: string;
   location: PlantLocation;
   locationReason?: string;
+  twoPlantsDetected?: boolean;
+  twoPlantsReason?: string;
+  secondarySpeciesCandidates?: SpeciesCandidate[];
 }
 
 export interface PlantRow {
@@ -499,6 +513,10 @@ export interface WateringPlan {
   fertilizingSchedule?: string;
   rotationTip?: string | null;
   rotationSchedule?: string;
+  isCompanionPot?: boolean;
+  companionPlantName?: string | null;
+  companionCompatibility?: CompanionCompatibility | null;
+  companionAdvice?: string | null;
 }
 
 export interface PlantWithMeta extends PlantRow {

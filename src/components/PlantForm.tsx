@@ -3,17 +3,24 @@
 import React, { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   Camera,
   Check,
   Droplets,
   ImagePlus,
   Loader2,
+  Plus,
   Ruler,
   Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
 import { GhibliHeaderBackdrop } from "@/components/GhibliScene";
+import {
+  computeBalancedCompanionCareProfile,
+  formatCompanionPotName,
+} from "@/lib/companion";
 import { compressImageFile } from "@/lib/image-compress";
 import { MAX_ROOM_LENGTH, ROOM_SUGGESTIONS } from "@/lib/rooms";
 import {
@@ -56,6 +63,12 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
   const [checkToday, setCheckToday] = useState<boolean>(mode === "create");
   const [careProfile, setCareProfile] = useState<PlantCareProfile | null>(
     initialPlant?.care_profile ?? null
+  );
+  const [hasCompanion, setHasCompanion] = useState<boolean>(
+    Boolean(initialPlant?.care_profile?.companionPlant?.name)
+  );
+  const [companionName, setCompanionName] = useState<string>(
+    initialPlant?.care_profile?.companionPlant?.name ?? ""
   );
 
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -113,6 +126,42 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
     }
   };
 
+  const stripCompanionFromProfile = (
+    profile: PlantCareProfile | null
+  ): PlantCareProfile | null => {
+    if (!profile) return null;
+    const next = { ...profile };
+    delete next.companionPlant;
+    delete next.companionCompatibility;
+    delete next.companionAdvice;
+    return next;
+  };
+
+  const updateCompanionCare = (
+    nextPrimaryName: string,
+    nextHasCompanion: boolean,
+    nextCompanionName: string,
+    currentProfile: PlantCareProfile | null = careProfile
+  ) => {
+    const trimmedComp = nextCompanionName.trim();
+    if (!nextHasCompanion || !trimmedComp) {
+      setCareProfile(stripCompanionFromProfile(currentProfile));
+      return;
+    }
+
+    const balanced = computeBalancedCompanionCareProfile({
+      primaryName: currentProfile?.recognizedSpecies || nextPrimaryName.trim() || "Φυτό",
+      primaryScientificName: currentProfile?.scientificName,
+      primaryCareProfile: stripCompanionFromProfile(currentProfile),
+      companionName: trimmedComp,
+      potSize,
+    });
+    if (currentProfile?.lastDiagnosis) {
+      balanced.lastDiagnosis = currentProfile.lastDiagnosis;
+    }
+    setCareProfile(balanced);
+  };
+
   const handleAnalyzeNewPhoto = async () => {
     if (!photoFile) return;
     setAnalyzing(true);
@@ -128,9 +177,34 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
         return;
       }
       const a = data.analysis;
-      if (a.speciesCandidates[0]) {
-        setName(a.speciesCandidates[0].name);
-        setCareProfile(a.speciesCandidates[0].careProfile);
+      const first = a.speciesCandidates[0];
+      const second = a.twoPlantsDetected ? a.secondarySpeciesCandidates?.[0] : undefined;
+      if (first && second) {
+        setName(formatCompanionPotName(first.name, second.name));
+        setHasCompanion(true);
+        setCompanionName(second.name);
+        const balanced = computeBalancedCompanionCareProfile({
+          primaryName: first.name,
+          primaryScientificName: first.scientificName,
+          primaryCareProfile: first.careProfile,
+          companionName: second.name,
+          companionScientificName: second.scientificName,
+          companionCareProfile: second.careProfile,
+          potSize: a.potSizeRanking[0] ?? potSize,
+        });
+        if (careProfile?.lastDiagnosis) {
+          balanced.lastDiagnosis = careProfile.lastDiagnosis;
+        }
+        setCareProfile(balanced);
+      } else if (first) {
+        setName(first.name);
+        setHasCompanion(false);
+        setCompanionName("");
+        setCareProfile(
+          careProfile?.lastDiagnosis
+            ? { ...first.careProfile, lastDiagnosis: careProfile.lastDiagnosis }
+            : first.careProfile
+        );
       }
       if (a.potSizeRanking[0]) setPotSize(a.potSizeRanking[0]);
       if (a.potMaterialRanking[0]) setPotMaterial(a.potMaterialRanking[0]);
@@ -138,7 +212,9 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
       setLocation(a.location);
       setAnalysisMessage(
         a.source === "gemini"
-          ? "Τα στοιχεία ενημερώθηκαν από τη νέα φωτογραφία."
+          ? a.twoPlantsDetected
+            ? "Εντοπίστηκαν 2 φυτά και ενημερώθηκαν τα στοιχεία!"
+            : "Τα στοιχεία ενημερώθηκαν από τη νέα φωτογραφία."
           : a.notice || "Εφαρμόστηκαν προτεινόμενες τιμές."
       );
     } catch {
@@ -154,6 +230,29 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
     if (!trimmedName) {
       setError("Γράψτε το όνομα ή το είδος του φυτού.");
       return;
+    }
+
+    const trimmedCompanion = hasCompanion ? companionName.trim() : "";
+    let finalCareProfile = careProfile;
+    if (trimmedCompanion) {
+      if (
+        !finalCareProfile?.companionPlant?.name ||
+        finalCareProfile.companionPlant.name !== trimmedCompanion
+      ) {
+        const balanced = computeBalancedCompanionCareProfile({
+          primaryName: finalCareProfile?.recognizedSpecies || trimmedName,
+          primaryScientificName: finalCareProfile?.scientificName,
+          primaryCareProfile: stripCompanionFromProfile(finalCareProfile),
+          companionName: trimmedCompanion,
+          potSize,
+        });
+        if (finalCareProfile?.lastDiagnosis) {
+          balanced.lastDiagnosis = finalCareProfile.lastDiagnosis;
+        }
+        finalCareProfile = balanced;
+      }
+    } else {
+      finalCareProfile = stripCompanionFromProfile(finalCareProfile);
     }
 
     setSubmitting(true);
@@ -172,7 +271,7 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
       formData.append("remove_photo", String(removePhoto));
       formData.append(
         "care_profile",
-        careProfile ? JSON.stringify(careProfile) : "null"
+        finalCareProfile ? JSON.stringify(finalCareProfile) : "null"
       );
       if (photoFile) {
         formData.append("photo", photoFile);
@@ -321,8 +420,13 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
           maxLength={80}
           value={name}
           onChange={(e) => {
-            setName(e.target.value);
-            setCareProfile(null);
+            const nextVal = e.target.value;
+            setName(nextVal);
+            if (hasCompanion && companionName.trim()) {
+              updateCompanionCare(nextVal, true, companionName, null);
+            } else {
+              setCareProfile(null);
+            }
           }}
           placeholder="π.χ. Μονστέρα, Βασιλικός, Κάκτος..."
           className="ghibli-input mt-2 min-h-[48px] w-full px-4 text-base font-medium"
@@ -336,7 +440,11 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
                 type="button"
                 onClick={() => {
                   setName(suggestion);
-                  setCareProfile(null);
+                  if (hasCompanion && companionName.trim()) {
+                    updateCompanionCare(suggestion, true, companionName, null);
+                  } else {
+                    setCareProfile(null);
+                  }
                 }}
                 className={`rounded-full px-3 py-1 text-xs font-bold transition ${
                   active
@@ -349,6 +457,105 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
             );
           })}
         </div>
+      </section>
+
+      {/* 2ο φυτό στην ίδια γλάστρα (προαιρετικό) */}
+      <section className="ghibli-card p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <span className="font-display block text-sm font-extrabold text-[var(--ink-primary)]">
+              2ο φυτό στην ίδια γλάστρα (προαιρετικό)
+            </span>
+            <p className="mt-0.5 text-xs font-medium text-[var(--ink-secondary)]">
+              Αν συγκατοικούν 2 φυτά μαζί, υπολογίζουμε βέλτιστη κοινή φροντίδα.
+            </p>
+          </div>
+          {hasCompanion && (
+            <button
+              type="button"
+              onClick={() => {
+                setHasCompanion(false);
+                setCompanionName("");
+                updateCompanionCare(name, false, "");
+              }}
+              aria-label="Αφαίρεση 2ου φυτού"
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[var(--accent-warm)]/40 bg-[var(--accent-warm-soft)] px-2.5 text-xs font-bold text-[var(--accent-warm-text)]"
+            >
+              <X className="h-3.5 w-3.5" />
+              Αφαίρεση
+            </button>
+          )}
+        </div>
+
+        {!hasCompanion ? (
+          <button
+            type="button"
+            onClick={() => setHasCompanion(true)}
+            className="ghibli-btn-surface mt-3 flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl px-4 text-xs font-extrabold"
+          >
+            <Plus className="h-4 w-4 text-[var(--btn-primary-bg)]" />
+            Προσθήκη 2ου φυτού στην ίδια γλάστρα
+          </button>
+        ) : (
+          <div className="mt-3 space-y-2.5">
+            <input
+              type="text"
+              maxLength={80}
+              value={companionName}
+              onChange={(e) => {
+                const nextComp = e.target.value;
+                setCompanionName(nextComp);
+                updateCompanionCare(name, true, nextComp);
+              }}
+              placeholder="π.χ. Πόθος, Σπαθίφυλλο, Κάκτος..."
+              className="ghibli-input min-h-[46px] w-full px-3.5 text-sm font-medium"
+            />
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_PLANT_SUGGESTIONS.slice(0, 6).map((suggestion) => {
+                const active =
+                  companionName.trim().toLowerCase() === suggestion.toLowerCase();
+                return (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    onClick={() => {
+                      setCompanionName(suggestion);
+                      updateCompanionCare(name, true, suggestion);
+                    }}
+                    className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                      active
+                        ? "ghibli-btn-primary"
+                        : "border border-[var(--border-soft)] bg-[var(--surface-soft)] text-[var(--ink-secondary)]"
+                    }`}
+                  >
+                    {suggestion}
+                  </button>
+                );
+              })}
+            </div>
+            {companionName.trim() && name.trim() && !name.includes("&") && (
+              <button
+                type="button"
+                onClick={() =>
+                  setName(
+                    formatCompanionPotName(
+                      careProfile?.recognizedSpecies || name,
+                      companionName
+                    )
+                  )
+                }
+                className="text-xs font-extrabold text-[var(--btn-primary-bg)] underline underline-offset-2"
+              >
+                Ενημέρωση τίτλου σε «
+                {formatCompanionPotName(
+                  careProfile?.recognizedSpecies || name,
+                  companionName
+                )}
+                »
+              </button>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Μέγεθος γλάστρας */}
@@ -571,6 +778,12 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
               <p className="rounded-2xl border border-white/30 bg-black/25 px-3 py-2 text-xs font-semibold text-[#FFEAB0]">
                 {livePlan.drainageTip}
               </p>
+            )}
+            {livePlan.isCompanionPot && livePlan.companionAdvice && (
+              <div className="flex items-start gap-2 rounded-2xl border border-white/35 bg-black/25 px-3 py-2 text-xs font-semibold text-[#FFF2A6]">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{livePlan.companionAdvice}</span>
+              </div>
             )}
             {livePlan.careTip && (
               <p className="rounded-2xl border border-white/35 bg-white/20 px-3 py-2 text-xs font-semibold text-white">

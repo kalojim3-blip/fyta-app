@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   ArrowLeft,
   Camera,
   Check,
@@ -16,10 +17,16 @@ import {
   Sparkles,
   Sun,
   X,
+  ZoomIn,
 } from "lucide-react";
 import { useAppContext, useLuffyScreen } from "@/components/AppContext";
 import { CartoonPlantIcon, GhibliHeaderBackdrop } from "@/components/GhibliScene";
+import { SpeciesPreviewModal } from "@/components/SpeciesPreviewModal";
 import { buildFallbackAnalysis } from "@/lib/analysis-defaults";
+import {
+  computeBalancedCompanionCareProfile,
+  formatCompanionPotName,
+} from "@/lib/companion";
 import { LuffyScreen } from "@/lib/luffy";
 import { compressImageFile } from "@/lib/image-compress";
 import { MAX_ROOM_LENGTH, ROOM_SUGGESTIONS } from "@/lib/rooms";
@@ -74,8 +81,26 @@ export function PlantWrappedWizard() {
   const [name, setName] = useState("Μονστέρα");
   const [speciesName, setSpeciesName] = useState("Μονστέρα");
   const [scientificName, setScientificName] = useState<string | undefined>("Monstera deliciosa");
+  const [primarySpeciesCareProfile, setPrimarySpeciesCareProfile] =
+    useState<PlantCareProfile | null>(null);
   const [selectedCareProfile, setSelectedCareProfile] =
     useState<PlantCareProfile | null>(null);
+
+  const [isTwoPlants, setIsTwoPlants] = useState(false);
+  const [speciesSubStep, setSpeciesSubStep] = useState<
+    "confirm_two" | "plant1" | "plant2"
+  >("plant1");
+  const [companionSpeciesName, setCompanionSpeciesName] = useState("");
+  const [companionScientificName, setCompanionScientificName] = useState<string | undefined>(
+    undefined
+  );
+  const [companionCareProfile, setCompanionCareProfile] =
+    useState<PlantCareProfile | null>(null);
+  const [previewModalState, setPreviewModalState] = useState<{
+    candidate: SpeciesCandidate;
+    onSelect?: (candidate: SpeciesCandidate) => void;
+  } | null>(null);
+
   const [customSpeciesOpen, setCustomSpeciesOpen] = useState(false);
   const [customSpeciesInput, setCustomSpeciesInput] = useState("");
   const [failedPreviewUrls, setFailedPreviewUrls] = useState<Record<string, true>>({});
@@ -115,6 +140,17 @@ export function PlantWrappedWizard() {
       goToStep(6, "prev");
       return;
     }
+    if (step === 1) {
+      setCustomSpeciesOpen(false);
+      if (speciesSubStep === "plant2") {
+        setSpeciesSubStep("plant1");
+        return;
+      }
+      if (speciesSubStep === "plant1" && analysis.twoPlantsDetected) {
+        setSpeciesSubStep("confirm_two");
+        return;
+      }
+    }
     if (step > 0) {
       goToStep(step - 1, "prev");
     } else {
@@ -127,6 +163,14 @@ export function PlantWrappedWizard() {
     setFailedPreviewUrls({});
     evaluatedKeyRef.current = null;
     setCareEvalState("idle");
+    setCompanionSpeciesName("");
+    setCompanionScientificName(undefined);
+    setCompanionCareProfile(null);
+
+    const detectedTwo = Boolean(result.twoPlantsDetected);
+    setIsTwoPlants(detectedTwo);
+    setSpeciesSubStep(detectedTwo ? "confirm_two" : "plant1");
+
     const primarySpecies = result.speciesCandidates[0];
     if (primarySpecies) {
       setName(primarySpecies.name);
@@ -134,6 +178,7 @@ export function PlantWrappedWizard() {
       setScientificName(
         primarySpecies.scientificName ?? primarySpecies.careProfile.scientificName
       );
+      setPrimarySpeciesCareProfile(primarySpecies.careProfile);
       setSelectedCareProfile(primarySpecies.careProfile);
     }
     if (result.potSizeRanking[0]) {
@@ -223,10 +268,14 @@ export function PlantWrappedWizard() {
     if (step !== 6) return;
     const cleanSpecies = (speciesName || name).trim();
     if (!cleanSpecies) return;
+    const activeCompanion = isTwoPlants ? companionSpeciesName.trim() : "";
+    const activeCompanionSci = isTwoPlants ? (companionScientificName ?? "") : "";
 
     const evalKey = [
       cleanSpecies,
       scientificName ?? "",
+      activeCompanion,
+      activeCompanionSci,
       potSize,
       potMaterial,
       String(hasDrainage),
@@ -245,6 +294,12 @@ export function PlantWrappedWizard() {
       body: JSON.stringify({
         name: cleanSpecies,
         scientificName,
+        ...(activeCompanion
+          ? {
+              companionName: activeCompanion,
+              ...(activeCompanionSci ? { companionScientificName: activeCompanionSci } : {}),
+            }
+          : {}),
         potSize,
         potMaterial,
         hasDrainage,
@@ -280,7 +335,20 @@ export function PlantWrappedWizard() {
     return () => {
       controller.abort();
     };
-  }, [step, speciesName, name, scientificName, potSize, potMaterial, hasDrainage, location, selectedCareProfile]);
+  }, [
+    step,
+    speciesName,
+    name,
+    scientificName,
+    isTwoPlants,
+    companionSpeciesName,
+    companionScientificName,
+    potSize,
+    potMaterial,
+    hasDrainage,
+    location,
+    selectedCareProfile,
+  ]);
 
   const livePlan = useMemo(
     () =>
@@ -314,11 +382,26 @@ export function PlantWrappedWizard() {
       formData.append("room", room.trim());
       formData.append("notes", notes.trim());
       formData.append("check_today", String(checkToday));
-      const profileToSave = selectedCareProfile
+      const baseProfile =
+        isTwoPlants && companionSpeciesName.trim()
+          ? selectedCareProfile?.companionPlant?.name
+            ? selectedCareProfile
+            : computeBalancedCompanionCareProfile({
+                primaryName: speciesName.trim() || trimmedName,
+                primaryScientificName: scientificName,
+                primaryCareProfile: primarySpeciesCareProfile,
+                companionName: companionSpeciesName.trim(),
+                companionScientificName,
+                companionCareProfile,
+                potSize,
+              })
+          : selectedCareProfile;
+
+      const profileToSave = baseProfile
         ? {
-            ...selectedCareProfile,
+            ...baseProfile,
             recognizedSpecies:
-              selectedCareProfile.recognizedSpecies || speciesName.trim() || trimmedName,
+              baseProfile.recognizedSpecies || speciesName.trim() || trimmedName,
           }
         : null;
       formData.append(
@@ -354,6 +437,94 @@ export function PlantWrappedWizard() {
   const primarySpecies = analysis.speciesCandidates[0];
   const secondarySpecies = analysis.speciesCandidates.slice(1, 4);
 
+  const rawPlant2Pool =
+    analysis.secondarySpeciesCandidates && analysis.secondarySpeciesCandidates.length > 0
+      ? analysis.secondarySpeciesCandidates
+      : analysis.speciesCandidates.filter(
+          (c) =>
+            c.name.toLocaleLowerCase("el-GR") !==
+            speciesName.trim().toLocaleLowerCase("el-GR")
+        );
+  const plant2Pool =
+    rawPlant2Pool.length > 0 ? rawPlant2Pool : analysis.speciesCandidates;
+  const primaryPlant2 = plant2Pool[0];
+  const secondaryPlant2 = plant2Pool.slice(1, 4);
+
+  const selectFirstPlant = (
+    chosenName: string,
+    chosenSci: string | undefined,
+    chosenProfile: PlantCareProfile | null
+  ) => {
+    setSpeciesName(chosenName);
+    setScientificName(chosenSci);
+    setPrimarySpeciesCareProfile(chosenProfile);
+    setCustomSpeciesOpen(false);
+    setCustomSpeciesInput("");
+
+    if (isTwoPlants) {
+      if (companionSpeciesName.trim()) {
+        setName(formatCompanionPotName(chosenName, companionSpeciesName));
+      } else {
+        setName(chosenName);
+      }
+      setSpeciesSubStep("plant2");
+      return;
+    }
+
+    setCompanionSpeciesName("");
+    setCompanionScientificName(undefined);
+    setCompanionCareProfile(null);
+    setName(chosenName);
+    setSelectedCareProfile(chosenProfile);
+    evaluatedKeyRef.current = null;
+    advanceAfterSelection(2);
+  };
+
+  const selectSecondPlant = (
+    compName: string,
+    compSci: string | undefined,
+    compProfile: PlantCareProfile | null
+  ) => {
+    setCompanionSpeciesName(compName);
+    setCompanionScientificName(compSci);
+    setCompanionCareProfile(compProfile);
+    setCustomSpeciesOpen(false);
+    setCustomSpeciesInput("");
+
+    const firstLabel = speciesName.trim() || name.trim() || "Φυτό 1";
+    setName(formatCompanionPotName(firstLabel, compName));
+
+    const balanced = computeBalancedCompanionCareProfile({
+      primaryName: firstLabel,
+      primaryScientificName: scientificName,
+      primaryCareProfile: primarySpeciesCareProfile,
+      companionName: compName,
+      companionScientificName: compSci,
+      companionCareProfile: compProfile,
+      potSize,
+    });
+    setSelectedCareProfile(balanced);
+    evaluatedKeyRef.current = null;
+    advanceAfterSelection(2);
+  };
+
+  const switchToSinglePlant = () => {
+    setIsTwoPlants(false);
+    setCompanionSpeciesName("");
+    setCompanionScientificName(undefined);
+    setCompanionCareProfile(null);
+    setCustomSpeciesOpen(false);
+    if (speciesSubStep === "plant2") {
+      const fallbackFirst = speciesName.trim() || name.trim() || "Μονστέρα";
+      setName(fallbackFirst);
+      setSelectedCareProfile(primarySpeciesCareProfile);
+      evaluatedKeyRef.current = null;
+      advanceAfterSelection(2);
+    } else {
+      setSpeciesSubStep("plant1");
+    }
+  };
+
   const primaryPotSize = analysis.potSizeRanking[0] ?? "md";
   const secondaryPotSizes = analysis.potSizeRanking.slice(1, 4);
   const fifthPotSizeOpt = POT_SIZE_OPTIONS.find(
@@ -382,21 +553,29 @@ export function PlantWrappedWizard() {
     const url = candidate.previewImageUrl;
     if (url && !failedPreviewUrls[url]) {
       return (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={url}
-          alt={candidate.name}
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onError={() =>
-            setFailedPreviewUrls((prev) => ({ ...prev, [url]: true }))
-          }
-          className={`${sizeClass} shrink-0 object-cover ${
-            variant === "primary"
-              ? "rounded-2xl border-2 border-[#D7C69C] bg-[#E2F5E4]"
-              : "rounded-xl border-2 border-white/40 bg-white/20"
-          }`}
-        />
+        <div className="relative shrink-0">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={url}
+            alt={candidate.name}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            onError={() =>
+              setFailedPreviewUrls((prev) => ({ ...prev, [url]: true }))
+            }
+            className={`${sizeClass} object-cover ${
+              variant === "primary"
+                ? "rounded-2xl border-2 border-[#D7C69C] bg-[#E2F5E4]"
+                : "rounded-xl border-2 border-white/40 bg-white/20"
+            }`}
+          />
+          <span
+            aria-hidden="true"
+            className="absolute bottom-1 right-1 flex h-5 w-5 items-center justify-center rounded-full border border-white/80 bg-black/65 text-white shadow-xs"
+          >
+            <ZoomIn className="h-3 w-3" />
+          </span>
+        </div>
       );
     }
 
@@ -572,14 +751,112 @@ export function PlantWrappedWizard() {
           </div>
         )}
 
-        {step === 1 && primarySpecies && (
+        {step === 1 && primarySpecies && speciesSubStep === "confirm_two" && (
           <div className="flex flex-1 flex-col justify-between">
             <div>
               <p className="text-xs font-extrabold uppercase tracking-wider text-white/90">
-                Είδος φυτού
+                Συγκατοίκηση στη γλάστρα
               </p>
               <h1 className="font-display mt-1 text-3xl font-extrabold leading-tight">
-                Τι φυτό είναι;
+                Εντοπίσαμε 2 φυτά στην ίδια γλάστρα — ισχύει;
+              </h1>
+              {analysis.twoPlantsReason && (
+                <p className="mt-2 text-sm font-medium leading-relaxed text-white/95">
+                  {analysis.twoPlantsReason}
+                </p>
+              )}
+
+              {/* Γρήγορη προεπισκόπηση των 2 εντοπισμένων ειδών με δυνατότητα μεγέθυνσης */}
+              <div className="mt-4 grid grid-cols-2 gap-2.5">
+                {[
+                  { label: "1ο φυτό", candidate: primarySpecies },
+                  {
+                    label: "2ο φυτό",
+                    candidate: analysis.secondarySpeciesCandidates?.[0] ?? secondarySpecies[0],
+                  },
+                ]
+                  .filter((item): item is { label: string; candidate: SpeciesCandidate } =>
+                    Boolean(item.candidate)
+                  )
+                  .map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() =>
+                        setPreviewModalState({ candidate: item.candidate })
+                      }
+                      className="flex flex-col items-center gap-2 rounded-2xl border-2 border-white/45 bg-white/20 p-3 text-center transition active:scale-[0.98]"
+                    >
+                      {renderSpeciesThumb(item.candidate, "h-16 w-16", "secondary")}
+                      <div className="min-w-0 w-full">
+                        <span className="block text-[10px] font-extrabold uppercase tracking-wider text-white/85">
+                          {item.label}
+                        </span>
+                        <span className="font-display block truncate text-sm font-extrabold text-white">
+                          {item.candidate.name}
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsTwoPlants(true);
+                  setSpeciesSubStep("plant1");
+                }}
+                className={`mt-5 ${primaryHeroCardClass}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#1C5A37] bg-[#349B5F] px-3 py-1 text-[11px] font-extrabold text-white">
+                    <Sparkles className="h-3 w-3" />
+                    Βέλτιστη κοινή φροντίδα
+                  </span>
+                  <ChevronRight className="h-5 w-5 text-[#2D8A56]" />
+                </div>
+                <p className="font-display mt-3 text-xl font-extrabold">
+                  Ναι, είναι 2 φυτά μαζί
+                </p>
+                <p className="mt-1 text-xs font-medium text-[#48614B]">
+                  Θα επιβεβαιώσουμε και τα 2 είδη και θα υπολογίσουμε ισορροπημένο πότισμα
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsTwoPlants(false);
+                  setCompanionSpeciesName("");
+                  setCompanionScientificName(undefined);
+                  setCompanionCareProfile(null);
+                  setSpeciesSubStep("plant1");
+                }}
+                className={`mt-3.5 min-h-[68px] py-3.5 ${secondaryGlassCardClass}`}
+              >
+                <div>
+                  <p className="font-display text-base font-extrabold text-white">
+                    Όχι, είναι 1 φυτό
+                  </p>
+                  <p className="text-xs font-medium text-white/90">
+                    Συνέχεια με κανονική επιλογή ενός είδους
+                  </p>
+                </div>
+                <ChevronRight className="h-5 w-5 shrink-0 text-white" />
+              </button>
+            </div>
+            <div />
+          </div>
+        )}
+
+        {step === 1 && primarySpecies && speciesSubStep === "plant1" && (
+          <div className="flex flex-1 flex-col justify-between">
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-wider text-white/90">
+                {isTwoPlants ? "1ο φυτό στη γλάστρα" : "Είδος φυτού"}
+              </p>
+              <h1 className="font-display mt-1 text-3xl font-extrabold leading-tight">
+                {isTwoPlants ? "Ποιο είναι το 1ο φυτό;" : "Τι φυτό είναι;"}
               </h1>
 
               {analysis.notice && (
@@ -588,23 +865,38 @@ export function PlantWrappedWizard() {
                 </div>
               )}
 
-              {/* Κύρια πρόταση */}
-              <button
-                type="button"
-                onClick={() => {
-                  setName(primarySpecies.name);
-                  setSpeciesName(primarySpecies.name);
-                  setScientificName(
-                    primarySpecies.scientificName ?? primarySpecies.careProfile.scientificName
-                  );
-                  setSelectedCareProfile(primarySpecies.careProfile);
-                  evaluatedKeyRef.current = null;
-                  advanceAfterSelection(2);
-                }}
-                className={`mt-4 flex items-center gap-3.5 p-4 ${primaryHeroCardClass}`}
-              >
-                {renderSpeciesThumb(primarySpecies, "h-20 w-20", "primary")}
-                <div className="min-w-0 flex-1">
+              {/* Κύρια πρόταση (πατώντας τη φωτογραφία ανοίγει μεγέθυνση) */}
+              <div className={`mt-4 flex items-center gap-3.5 p-4 ${primaryHeroCardClass}`}>
+                <button
+                  type="button"
+                  aria-label={`Μεγέθυνση εικόνας: ${primarySpecies.name}`}
+                  onClick={() =>
+                    setPreviewModalState({
+                      candidate: primarySpecies,
+                      onSelect: (c) =>
+                        selectFirstPlant(
+                          c.name,
+                          c.scientificName ?? c.careProfile.scientificName,
+                          c.careProfile
+                        ),
+                    })
+                  }
+                  className="shrink-0 rounded-2xl transition active:scale-95"
+                >
+                  {renderSpeciesThumb(primarySpecies, "h-20 w-20", "primary")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    selectFirstPlant(
+                      primarySpecies.name,
+                      primarySpecies.scientificName ??
+                        primarySpecies.careProfile.scientificName,
+                      primarySpecies.careProfile
+                    )
+                  }
+                  className="min-w-0 flex-1 text-left"
+                >
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1 rounded-full border border-[#1C5A37] bg-[#349B5F] px-3 py-1 text-[11px] font-extrabold text-white">
                       <Sparkles className="h-3 w-3" />
@@ -618,32 +910,48 @@ export function PlantWrappedWizard() {
                   <p className="mt-0.5 line-clamp-2 text-xs font-medium text-[#48614B]">
                     {primarySpecies.subtitle}
                   </p>
-                </div>
-              </button>
+                </button>
+              </div>
 
               {/* 2–3 εναλλακτικές προτάσεις */}
               <div className="mt-3.5 space-y-2.5">
                 <p className="text-xs font-bold text-white/90">
-                  Ή μήπως είναι ένα από τα παρακάτω;
+                  Ή μήπως είναι ένα από τα παρακάτω; (πατήστε τη φωτογραφία για μεγέθυνση)
                 </p>
                 {secondarySpecies.map((candidate) => (
-                  <button
+                  <div
                     key={candidate.name}
-                    type="button"
-                    onClick={() => {
-                      setName(candidate.name);
-                      setSpeciesName(candidate.name);
-                      setScientificName(
-                        candidate.scientificName ?? candidate.careProfile.scientificName
-                      );
-                      setSelectedCareProfile(candidate.careProfile);
-                      evaluatedKeyRef.current = null;
-                      advanceAfterSelection(2);
-                    }}
                     className={`min-h-[68px] ${secondaryGlassCardClass}`}
                   >
-                    <div className="flex min-w-0 items-center gap-3">
+                    <button
+                      type="button"
+                      aria-label={`Μεγέθυνση εικόνας: ${candidate.name}`}
+                      onClick={() =>
+                        setPreviewModalState({
+                          candidate,
+                          onSelect: (c) =>
+                            selectFirstPlant(
+                              c.name,
+                              c.scientificName ?? c.careProfile.scientificName,
+                              c.careProfile
+                            ),
+                        })
+                      }
+                      className="shrink-0 rounded-xl transition active:scale-95"
+                    >
                       {renderSpeciesThumb(candidate, "h-14 w-14", "secondary")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        selectFirstPlant(
+                          candidate.name,
+                          candidate.scientificName ?? candidate.careProfile.scientificName,
+                          candidate.careProfile
+                        )
+                      }
+                      className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left"
+                    >
                       <div className="min-w-0 flex-1">
                         <p className="font-display truncate text-base font-extrabold text-white">
                           {candidate.name}
@@ -652,20 +960,20 @@ export function PlantWrappedWizard() {
                           {candidate.subtitle}
                         </p>
                       </div>
-                    </div>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-white" />
-                  </button>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-white" />
+                    </button>
+                  </div>
                 ))}
               </div>
             </div>
 
-            {/* Διακριτική επιλογή Άλλο */}
-            <div className="mt-4">
+            {/* Διακριτική επιλογή Άλλο + δήλωση 2ου φυτού */}
+            <div className="mt-4 space-y-2">
               {!customSpeciesOpen ? (
                 <button
                   type="button"
                   onClick={() => {
-                    setCustomSpeciesInput(name);
+                    setCustomSpeciesInput(speciesName || name);
                     setCustomSpeciesOpen(true);
                   }}
                   className="flex min-h-[44px] w-full items-center justify-center rounded-2xl border-2 border-white/35 bg-white/20 px-4 text-xs font-bold text-white"
@@ -695,12 +1003,7 @@ export function PlantWrappedWizard() {
                       onClick={() => {
                         const trimmed = customSpeciesInput.trim();
                         if (!trimmed) return;
-                        setName(trimmed);
-                        setSpeciesName(trimmed);
-                        setScientificName(undefined);
-                        setSelectedCareProfile(null);
-                        evaluatedKeyRef.current = null;
-                        advanceAfterSelection(2);
+                        selectFirstPlant(trimmed, undefined, null);
                       }}
                       className="min-h-[42px] flex-1 rounded-xl border-2 border-black/20 bg-[#FFFDF6] px-4 text-sm font-extrabold text-[#1F3322]"
                     >
@@ -709,6 +1012,202 @@ export function PlantWrappedWizard() {
                   </div>
                 </div>
               )}
+
+              {!isTwoPlants ? (
+                <button
+                  type="button"
+                  onClick={() => setIsTwoPlants(true)}
+                  className="flex min-h-[42px] w-full items-center justify-center rounded-2xl border border-white/35 bg-black/15 px-4 text-xs font-bold text-white/95"
+                >
+                  Έχει και 2ο φυτό στην ίδια γλάστρα;
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsTwoPlants(false);
+                    setCompanionSpeciesName("");
+                    setCompanionScientificName(undefined);
+                    setCompanionCareProfile(null);
+                  }}
+                  className="flex min-h-[40px] w-full items-center justify-center rounded-2xl border border-white/35 bg-black/20 px-4 text-xs font-bold text-white"
+                >
+                  Επιλογή 2 φυτών μαζί · Αλλαγή σε 1 φυτό
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {step === 1 && primaryPlant2 && speciesSubStep === "plant2" && (
+          <div className="flex flex-1 flex-col justify-between">
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-wider text-white/90">
+                2ο φυτό στην ίδια γλάστρα
+              </p>
+              <h1 className="font-display mt-1 text-3xl font-extrabold leading-tight">
+                Ποιο είναι το 2ο φυτό;
+              </h1>
+              <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-white/40 bg-white/20 px-3 py-1 text-xs font-bold text-white">
+                <Check className="h-3.5 w-3.5" />
+                <span>1ο φυτό: {speciesName}</span>
+              </div>
+
+              {/* Κύρια πρόταση 2ου φυτού */}
+              <div className={`mt-4 flex items-center gap-3.5 p-4 ${primaryHeroCardClass}`}>
+                <button
+                  type="button"
+                  aria-label={`Μεγέθυνση εικόνας: ${primaryPlant2.name}`}
+                  onClick={() =>
+                    setPreviewModalState({
+                      candidate: primaryPlant2,
+                      onSelect: (c) =>
+                        selectSecondPlant(
+                          c.name,
+                          c.scientificName ?? c.careProfile.scientificName,
+                          c.careProfile
+                        ),
+                    })
+                  }
+                  className="shrink-0 rounded-2xl transition active:scale-95"
+                >
+                  {renderSpeciesThumb(primaryPlant2, "h-20 w-20", "primary")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    selectSecondPlant(
+                      primaryPlant2.name,
+                      primaryPlant2.scientificName ??
+                        primaryPlant2.careProfile.scientificName,
+                      primaryPlant2.careProfile
+                    )
+                  }
+                  className="min-w-0 flex-1 text-left"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#1C5A37] bg-[#349B5F] px-3 py-1 text-[11px] font-extrabold text-white">
+                      <Sparkles className="h-3 w-3" />
+                      Κύρια πρόταση (2ο)
+                    </span>
+                    <ChevronRight className="h-5 w-5 shrink-0 text-[#2D8A56]" />
+                  </div>
+                  <p className="font-display mt-2 truncate text-xl font-extrabold">
+                    {primaryPlant2.name}
+                  </p>
+                  <p className="mt-0.5 line-clamp-2 text-xs font-medium text-[#48614B]">
+                    {primaryPlant2.subtitle}
+                  </p>
+                </button>
+              </div>
+
+              {secondaryPlant2.length > 0 && (
+                <div className="mt-3.5 space-y-2.5">
+                  <p className="text-xs font-bold text-white/90">
+                    Άλλες προτάσεις (πατήστε τη φωτογραφία για μεγέθυνση):
+                  </p>
+                  {secondaryPlant2.map((candidate) => (
+                    <div
+                      key={candidate.name}
+                      className={`min-h-[68px] ${secondaryGlassCardClass}`}
+                    >
+                      <button
+                        type="button"
+                        aria-label={`Μεγέθυνση εικόνας: ${candidate.name}`}
+                        onClick={() =>
+                          setPreviewModalState({
+                            candidate,
+                            onSelect: (c) =>
+                              selectSecondPlant(
+                                c.name,
+                                c.scientificName ?? c.careProfile.scientificName,
+                                c.careProfile
+                              ),
+                          })
+                        }
+                        className="shrink-0 rounded-xl transition active:scale-95"
+                      >
+                        {renderSpeciesThumb(candidate, "h-14 w-14", "secondary")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          selectSecondPlant(
+                            candidate.name,
+                            candidate.scientificName ?? candidate.careProfile.scientificName,
+                            candidate.careProfile
+                          )
+                        }
+                        className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="font-display truncate text-base font-extrabold text-white">
+                            {candidate.name}
+                          </p>
+                          <p className="truncate text-xs font-medium text-white/90">
+                            {candidate.subtitle}
+                          </p>
+                        </div>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-white" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="mt-4 space-y-2">
+              {!customSpeciesOpen ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomSpeciesInput(companionSpeciesName);
+                    setCustomSpeciesOpen(true);
+                  }}
+                  className="flex min-h-[44px] w-full items-center justify-center rounded-2xl border-2 border-white/35 bg-white/20 px-4 text-xs font-bold text-white"
+                >
+                  Άλλο — γράψτε το 2ο είδος χειροκίνητα
+                </button>
+              ) : (
+                <div className="space-y-2.5 rounded-2xl border-2 border-white/40 bg-white/25 p-3">
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={customSpeciesInput}
+                    onChange={(e) => setCustomSpeciesInput(e.target.value)}
+                    placeholder="π.χ. Σπαθίφυλλο, Πόθος, Κάκτος..."
+                    className="min-h-[46px] w-full rounded-xl border-2 border-black/20 bg-[#FFFDF6] px-3.5 text-sm font-bold text-[#1F3322] placeholder:text-[#48614B]/70 focus:outline-none"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCustomSpeciesOpen(false)}
+                      className="min-h-[42px] rounded-xl border border-white/30 bg-white/20 px-3 text-xs font-bold text-white"
+                    >
+                      Ακύρωση
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const trimmed = customSpeciesInput.trim();
+                        if (!trimmed) return;
+                        selectSecondPlant(trimmed, undefined, null);
+                      }}
+                      className="min-h-[42px] flex-1 rounded-xl border-2 border-black/20 bg-[#FFFDF6] px-4 text-sm font-extrabold text-[#1F3322]"
+                    >
+                      Συνέχεια
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={switchToSinglePlant}
+                className="flex min-h-[40px] w-full items-center justify-center rounded-2xl border border-white/35 bg-black/20 px-4 text-xs font-bold text-white"
+              >
+                Τελικά είναι μόνο 1 φυτό
+              </button>
             </div>
           </div>
         )}
@@ -1037,9 +1536,16 @@ export function PlantWrappedWizard() {
                 )}
 
                 <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-white/90">
-                    Έτοιμο για αποθήκευση
-                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-white/90">
+                      Έτοιμο για αποθήκευση
+                    </p>
+                    {isTwoPlants && companionSpeciesName && (
+                      <span className="rounded-full border border-white/45 bg-white/25 px-2 py-0.5 text-[10px] font-extrabold text-white">
+                        2 φυτά μαζί
+                      </span>
+                    )}
+                  </div>
                   {editingTitle ? (
                     <div className="mt-1 flex items-center gap-1.5">
                       <input
@@ -1128,6 +1634,21 @@ export function PlantWrappedWizard() {
                   </p>
                 )}
 
+                {livePlan.isCompanionPot && livePlan.companionAdvice && (
+                  <div
+                    className={`flex items-start gap-2 rounded-2xl border px-3 py-2 text-xs font-bold ${
+                      livePlan.companionCompatibility === "incompatible"
+                        ? "border-red-500/45 bg-red-50 text-red-900"
+                        : livePlan.companionCompatibility === "caution"
+                          ? "border-amber-500/45 bg-amber-50 text-amber-950"
+                          : "border-[var(--btn-primary-border)]/35 bg-[var(--surface-tinted)] text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{livePlan.companionAdvice}</span>
+                  </div>
+                )}
+
                 {livePlan.careTip && (
                   <p className="rounded-2xl border border-[var(--border-soft)] bg-[var(--surface-soft)] px-3 py-2 text-xs font-semibold text-[var(--ink-primary)]">
                     {livePlan.careTip}
@@ -1141,6 +1662,26 @@ export function PlantWrappedWizard() {
                   Πατήστε οποιοδήποτε στοιχείο για αλλαγή:
                 </p>
                 <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReturnToSummary(true);
+                      setSpeciesSubStep("plant1");
+                      goToStep(1, "prev");
+                    }}
+                    className="col-span-2 rounded-2xl border-2 border-white/35 bg-white/20 px-3 py-2 text-left"
+                  >
+                    <span className="block text-[10px] font-medium text-white/85">
+                      {isTwoPlants && companionSpeciesName
+                        ? "Σύνθεση (2 φυτά στην ίδια γλάστρα)"
+                        : "Είδος φυτού"}
+                    </span>
+                    <span className="block truncate text-xs font-extrabold">
+                      {isTwoPlants && companionSpeciesName
+                        ? `${speciesName} & ${companionSpeciesName}`
+                        : speciesName || name}
+                    </span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -1287,6 +1828,12 @@ export function PlantWrappedWizard() {
           </div>
         )}
       </div>
+
+      <SpeciesPreviewModal
+        candidate={previewModalState?.candidate ?? null}
+        onClose={() => setPreviewModalState(null)}
+        onSelect={previewModalState?.onSelect}
+      />
     </div>
   );
 }

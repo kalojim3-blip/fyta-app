@@ -1,3 +1,8 @@
+import {
+  assessSpeciesCompatibility,
+  sanitizeCompanionCompatibility,
+  sanitizeCompanionPlantInfo,
+} from "./companion";
 import { getAthensMonth, getAthensToday } from "./dates";
 import { sanitizePlantDiagnosis } from "./diagnosis";
 import { computeSeasonalCareTips } from "./seasonal-care";
@@ -434,6 +439,14 @@ export function sanitizeCareProfile(raw: unknown): PlantCareProfile | null {
     ? sanitizePlantDiagnosis(obj.lastDiagnosis)
     : undefined;
 
+  const companionPlant = sanitizeCompanionPlantInfo(obj.companionPlant);
+  const companionCompatibility = companionPlant
+    ? sanitizeCompanionCompatibility(obj.companionCompatibility)
+    : undefined;
+  const companionAdvice = companionPlant
+    ? cleanOptionalText(obj.companionAdvice, 260)
+    : undefined;
+
   return {
     speciesProfile,
     recognizedSpecies: cleanOptionalText(obj.recognizedSpecies, 80),
@@ -453,6 +466,9 @@ export function sanitizeCareProfile(raw: unknown): PlantCareProfile | null {
     evaluationModel: cleanOptionalText(obj.evaluationModel, 80),
     evaluatedAt: cleanOptionalText(obj.evaluatedAt, 40),
     ...(lastDiagnosis ? { lastDiagnosis } : {}),
+    ...(companionPlant ? { companionPlant } : {}),
+    ...(companionCompatibility ? { companionCompatibility } : {}),
+    ...(companionAdvice ? { companionAdvice } : {}),
   };
 }
 
@@ -679,6 +695,17 @@ export function calculateWateringPlan(
     frequencyDays,
   });
 
+  const companionPlant = careProfile?.companionPlant ?? null;
+  let companionCompatibility: WateringPlan["companionCompatibility"] = null;
+  let companionAdvice: string | null = null;
+  if (companionPlant?.name) {
+    const companionProfile =
+      companionPlant.speciesProfile ?? detectSpeciesProfile(companionPlant.name);
+    const assessed = assessSpeciesCompatibility(profile, companionProfile);
+    companionCompatibility = careProfile?.companionCompatibility ?? assessed.compatibility;
+    companionAdvice = careProfile?.companionAdvice ?? assessed.defaultAdvice;
+  }
+
   return {
     frequencyDays,
     amountMl,
@@ -694,5 +721,9 @@ export function calculateWateringPlan(
     fertilizingSchedule: seasonalCare.fertilizingSchedule,
     rotationTip: seasonalCare.rotationTip,
     rotationSchedule: seasonalCare.rotationSchedule,
+    isCompanionPot: Boolean(companionPlant?.name),
+    companionPlantName: companionPlant?.name ?? null,
+    companionCompatibility,
+    companionAdvice,
   };
 }

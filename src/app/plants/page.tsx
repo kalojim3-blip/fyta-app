@@ -41,6 +41,7 @@ export default function PlantsListPage() {
     const matchesQuery =
       q === "" ||
       p.name.toLowerCase().includes(q) ||
+      (p.care_profile?.companionPlant?.name ?? "").toLowerCase().includes(q) ||
       (p.room ?? "").toLowerCase().includes(q);
     const matchesLocation =
       locationFilter === "all" || p.location === locationFilter;
@@ -241,7 +242,12 @@ export default function PlantsListPage() {
                   <span>·</span>
                   <span>{potLabelMap[plant.pot_size]} γλάστρα</span>
                 </div>
-                <div className="mt-1.5 flex items-center gap-2">
+                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                  {plant.plan.isCompanionPot && (
+                    <span className="rounded-full border border-[var(--border-soft)] bg-[var(--surface-soft)] px-2.5 py-0.5 text-[11px] font-extrabold text-[var(--ink-primary)]">
+                      2 φυτά μαζί
+                    </span>
+                  )}
                   {plant.is_due_today ? (
                     <span className="rounded-full border border-black/15 bg-gradient-to-r from-[var(--accent-warm)] to-[var(--accent-warm-to)] px-2.5 py-0.5 text-[11px] font-extrabold text-white">
                       Έλεγχος σήμερα

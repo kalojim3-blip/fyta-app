@@ -85,7 +85,7 @@ async function fetchSearchThumbnail(
   const url =
     `https://${lang}.wikipedia.org/w/api.php?action=query&generator=search` +
     `&gsrsearch=${encodeURIComponent(query.trim())}&gsrlimit=3` +
-    `&prop=pageimages&piprop=thumbnail&pithumbsize=320&format=json`;
+    `&prop=pageimages&piprop=thumbnail&pithumbsize=480&format=json`;
   const data = (await fetchJsonWithTimeout(url, fetchImpl)) as {
     query?: {
       pages?: Record<
