@@ -248,3 +248,27 @@ export function getLuffyReactionBubble(
   const safeIndex = Math.abs(Math.floor(tapCount)) % meta.bubbles.length;
   return meta.bubbles[safeIndex];
 }
+
+export function getLuffyDismissScopeKey(
+  pathname: string,
+  activeScreen: LuffyScreen
+): string {
+  const trimmed = (pathname || "/").trim();
+  const normalizedPath =
+    trimmed.length > 1 ? trimmed.replace(/\/+$/, "") || "/" : trimmed || "/";
+
+  if (activeScreen === "login_profiles" || activeScreen === "login_pin") {
+    return `${normalizedPath}::login`;
+  }
+  if (activeScreen === "register_wizard") {
+    return `${normalizedPath}::register`;
+  }
+  return normalizedPath;
+}
+
+export function isLuffyTemporarilyHidden(
+  dismissedScope: string | null,
+  currentScope: string
+): boolean {
+  return Boolean(dismissedScope && dismissedScope === currentScope);
+}

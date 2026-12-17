@@ -1040,7 +1040,7 @@ export default function SettingsPage() {
                   Εμφάνιση Luffy στις οθόνες
                 </p>
                 <p className="text-[11px] font-medium text-[var(--ink-secondary)]">
-                  Περπατάει, μυρίζει και κάνει παρέα σε όλες τις οθόνες
+                  Περπατάει, μυρίζει και κάνει παρέα (το «Χ» πάνω του τον κρύβει προσωρινά)
                 </p>
               </div>
             </div>

@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Volume2, VolumeX, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
 import {
   LuffyDisneyCanvas,
@@ -14,11 +14,11 @@ import {
   evaluateDevicePerf,
 } from "@/lib/device-perf";
 import {
-  getLuffyHint,
-  getLuffyReactionBubble,
+  getLuffyDismissScopeKey,
   getLuffyReactionMeta,
   getNextLuffyReaction,
   inferLuffyScreenFromPath,
+  isLuffyTemporarilyHidden,
   LUFFY_AWAY_MAX_MS,
   LUFFY_AWAY_MIN_MS,
   LuffyActionType,
@@ -107,22 +107,29 @@ export function LuffyStage() {
   const {
     luffyVisible,
     luffyMuted,
-    toggleLuffyMuted,
     luffyScreenOverride,
   } = useAppContext();
   const pathname = usePathname() || "/";
   const activeScreen =
     luffyScreenOverride ?? inferLuffyScreenFromPath(pathname);
+  const currentScope = getLuffyDismissScopeKey(pathname, activeScreen);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const actorRef = useRef<HTMLDivElement | null>(null);
-  const bubbleRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<LuffyDisneyCanvasHandle | null>(null);
   const [perfProfile, setPerfProfile] = useState<DevicePerfProfile>(() =>
     evaluateDevicePerf({})
   );
   const perfRef = useRef(perfProfile);
   perfRef.current = perfProfile;
+
+  const [dismissedScope, setDismissedScope] = useState<string | null>(null);
+  const prevLuffyVisibleRef = useRef(luffyVisible);
+  const isTemporarilyHidden = isLuffyTemporarilyHidden(
+    dismissedScope,
+    currentScope
+  );
+  const isActive = luffyVisible && !isTemporarilyHidden;
 
   const metricsRef = useRef({
     stageLeft: 0,
@@ -149,10 +156,6 @@ export function LuffyStage() {
     setPerfProfile(detectBrowserDevicePerf());
   }, []);
 
-  const [bubbleOpen, setBubbleOpen] = useState(true);
-  const [hintIndex, setHintIndex] = useState(0);
-  const [reactionBadge, setReactionBadge] = useState<string | null>(null);
-  const [reactionBubble, setReactionBubble] = useState<string | null>(null);
   const [fartClouds, setFartClouds] = useState<WorldPropItem[]>([]);
   const [poops, setPoops] = useState<WorldPropItem[]>([]);
   const [dusts, setDusts] = useState<WorldPropItem[]>([]);
@@ -160,12 +163,7 @@ export function LuffyStage() {
   const [particles, setParticles] = useState<ParticleBurstItem[]>([]);
 
   const lastTapActionRef = useRef<LuffyActionType | null>(null);
-  const tapCountRef = useRef(0);
   const propIdRef = useRef(1);
-  const bubbleHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const reactionClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null
-  );
 
   const simRef = useRef<{
     x: number;
@@ -220,15 +218,6 @@ export function LuffyStage() {
     joints: createNeutralJoints(),
     reducedMotion: false,
   });
-
-  const scheduleBubbleAutoHide = useCallback((ms: number) => {
-    if (bubbleHideTimerRef.current) {
-      clearTimeout(bubbleHideTimerRef.current);
-    }
-    bubbleHideTimerRef.current = setTimeout(() => {
-      setBubbleOpen(false);
-    }, ms);
-  }, []);
 
   const spawnTempProp = useCallback(
     (
@@ -416,18 +405,27 @@ export function LuffyStage() {
     []
   );
 
-  // Screen change: reset hint bubble, re-measure stage & bring Luffy back promptly if away
+  // Clear temporary dismissal when navigating to another screen
   useEffect(() => {
-    if (!luffyVisible) return;
+    if (dismissedScope !== null && dismissedScope !== currentScope) {
+      setDismissedScope(null);
+    }
+  }, [currentScope, dismissedScope]);
+
+  // Clear temporary dismissal when Luffy is re-enabled in Settings
+  useEffect(() => {
+    if (!prevLuffyVisibleRef.current && luffyVisible) {
+      setDismissedScope(null);
+    }
+    prevLuffyVisibleRef.current = luffyVisible;
+  }, [luffyVisible]);
+
+  // Screen change: re-measure stage & bring Luffy back promptly if away
+  useEffect(() => {
+    if (!isActive) return;
 
     measureStage();
     const navTimer = setTimeout(measureStage, 150);
-
-    setHintIndex(0);
-    setReactionBadge(null);
-    setReactionBubble(null);
-    setBubbleOpen(true);
-    scheduleBubbleAutoHide(5500);
 
     const sim = simRef.current;
     if (sim.state === "away") {
@@ -436,11 +434,11 @@ export function LuffyStage() {
     }
 
     return () => clearTimeout(navTimer);
-  }, [activeScreen, pathname, luffyVisible, enterState, scheduleBubbleAutoHide, measureStage]);
+  }, [activeScreen, pathname, isActive, enterState, measureStage]);
 
   // Main animation loop (adapts cleanly on low-end phones without layout thrashing)
   useEffect(() => {
-    if (!luffyVisible) return;
+    if (!isActive) return;
 
     const reducedMotion =
       typeof window !== "undefined" &&
@@ -687,19 +685,6 @@ export function LuffyStage() {
         }
       }
 
-      if (bubbleRef.current) {
-        if (sim.state === "away") {
-          bubbleRef.current.style.opacity = "0";
-          bubbleRef.current.style.pointerEvents = "none";
-        } else {
-          bubbleRef.current.style.opacity = "1";
-          bubbleRef.current.style.pointerEvents = "auto";
-          const bx = clamp(sim.x - 110, 12, Math.max(12, stageWidth - 236));
-          const by = Math.max(12, sim.y - 224);
-          bubbleRef.current.style.transform = `translate3d(${bx.toFixed(1)}px, ${by.toFixed(1)}px, 0)`;
-        }
-      }
-
       raf = requestAnimationFrame(frame);
     };
 
@@ -712,19 +697,27 @@ export function LuffyStage() {
         window.removeEventListener("scroll", handleScroll);
       }
     };
-  }, [luffyVisible, enterState, spawnTempProp, measureStage, perfProfile]);
+  }, [isActive, enterState, spawnTempProp, measureStage, perfProfile]);
 
-  useEffect(() => {
-    return () => {
-      if (bubbleHideTimerRef.current) clearTimeout(bubbleHideTimerRef.current);
-      if (reactionClearTimerRef.current)
-        clearTimeout(reactionClearTimerRef.current);
-    };
-  }, []);
-
-  if (!luffyVisible) {
+  if (!isActive) {
     return null;
   }
+
+  const handleDismissLuffy = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    setDismissedScope(currentScope);
+    setFartClouds([]);
+    setPoops([]);
+    setDusts([]);
+    setSniffWisps([]);
+    setParticles([]);
+    const sim = simRef.current;
+    sim.state = "entering";
+    sim.x = -95;
+    sim.facing = 1;
+    sim.stateElapsed = 0;
+    sim.actionsSinceExit = 0;
+  };
 
   const handleTapLuffy = () => {
     const sim = simRef.current;
@@ -733,7 +726,6 @@ export function LuffyStage() {
 
     const nextAction = getNextLuffyReaction(lastTapActionRef.current);
     lastTapActionRef.current = nextAction;
-    tapCountRef.current += 1;
 
     const meta = getLuffyReactionMeta(nextAction);
     const stateMap: Record<LuffyActionType, LuffyState> = {
@@ -758,25 +750,8 @@ export function LuffyStage() {
     );
     playLuffySound(nextAction, luffyMuted);
 
-    setReactionBadge(meta.badge);
-    setReactionBubble(getLuffyReactionBubble(nextAction, tapCountRef.current));
-    setBubbleOpen(true);
-
     spawnParticles(sim.x, sim.y - 122, meta.particles[0], meta.particles[1]);
-
-    if (reactionClearTimerRef.current) {
-      clearTimeout(reactionClearTimerRef.current);
-    }
-    reactionClearTimerRef.current = setTimeout(() => {
-      setReactionBadge(null);
-      setReactionBubble(null);
-      setHintIndex((i) => i + 1);
-    }, meta.durationMs + 800);
-
-    scheduleBubbleAutoHide(meta.durationMs + 1400);
   };
-
-  const displayText = reactionBubble ?? getLuffyHint(activeScreen, hintIndex);
 
   return (
     <div
@@ -896,62 +871,10 @@ export function LuffyStage() {
         </div>
       ))}
 
-      {/* Smart clamped speech bubble following Luffy */}
-      {bubbleOpen && (
-        <div
-          ref={bubbleRef}
-          role="status"
-          aria-live="polite"
-          className="pointer-events-auto absolute left-0 top-0 w-[224px] rounded-2xl border-2 border-[var(--ink-border)]/50 bg-[var(--surface-card)] px-3 py-2 text-[var(--ink-primary)] shadow-[0_4px_0_var(--shadow-hard)] transition-opacity duration-200"
-        >
-          <div className="mb-1 flex items-center justify-between gap-1.5">
-            <span
-              className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-extrabold leading-none ${
-                reactionBadge
-                  ? "bg-[#E86A42] text-white"
-                  : "border border-[var(--btn-primary-border)]/35 bg-[var(--surface-tinted)] text-[var(--ink-primary)]"
-              }`}
-            >
-              {reactionBadge ?? "Luffy"}
-            </span>
-
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={toggleLuffyMuted}
-                aria-label={
-                  luffyMuted ? "Ενεργοποίηση ήχου Luffy" : "Σίγαση ήχου Luffy"
-                }
-                title={luffyMuted ? "Ενεργοποίηση ήχου" : "Σίγαση ήχου"}
-                className="flex h-5 w-5 items-center justify-center rounded-full opacity-75 transition hover:opacity-100 active:scale-90"
-              >
-                {luffyMuted ? (
-                  <VolumeX className="h-3.5 w-3.5" />
-                ) : (
-                  <Volume2 className="h-3.5 w-3.5" />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => setBubbleOpen(false)}
-                aria-label="Απόκρυψη συμβουλής"
-                title="Απόκρυψη συμβουλής"
-                className="flex h-5 w-5 items-center justify-center rounded-full opacity-70 transition hover:opacity-100 active:scale-90"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-
-          <p className="text-[11px] font-bold leading-snug sm:text-xs">
-            {displayText}
-          </p>
-        </div>
-      )}
-
-      {/* Roaming 60fps 3D Disney Luffy actor */}
+      {/* Roaming 30fps 3D Disney Luffy actor */}
       <div
         ref={actorRef}
+        style={{ opacity: 0, pointerEvents: "none" }}
         className="pointer-events-auto absolute left-0 top-0 h-[168px] w-[156px] transition-opacity duration-200"
       >
         <button
@@ -966,6 +889,16 @@ export function LuffyStage() {
             maxDpr={perfProfile.luffyMaxDpr}
             className="h-full w-full"
           />
+        </button>
+        <button
+          type="button"
+          onClick={handleDismissLuffy}
+          aria-label="Προσωρινή απόκρυψη Luffy"
+          title="Απόκρυψη Luffy για αυτή την οθόνη"
+          data-testid="luffy-dismiss-btn"
+          className="absolute right-2 top-3 z-10 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-2 border-[var(--ink-border)]/60 bg-[var(--surface-card)]/95 text-[var(--ink-primary)] shadow-[0_2px_0_var(--shadow-hard)] transition-transform after:absolute after:-inset-1.5 after:content-[''] hover:scale-105 active:scale-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--btn-primary-bg)]"
+        >
+          <X className="h-4 w-4 stroke-[2.75]" aria-hidden="true" />
         </button>
       </div>
     </div>
