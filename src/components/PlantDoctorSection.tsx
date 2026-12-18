@@ -19,6 +19,7 @@ import {
   DIAGNOSIS_SEVERITY_META,
   DIAGNOSIS_SYMPTOM_CHIPS,
 } from "@/lib/diagnosis";
+import { InAppCamera, isInAppCameraSupported } from "@/components/InAppCamera";
 import { compressImageFile } from "@/lib/image-compress";
 import { PlantDiagnosis, PlantWithMeta } from "@/lib/types";
 
@@ -98,11 +99,29 @@ export function PlantDoctorSection({
     setFormOpen(false);
   };
 
+  const [cameraOpen, setCameraOpen] = useState(false);
+
+  const openCamera = () => {
+    if (isInAppCameraSupported()) {
+      setCameraOpen(true);
+    } else {
+      cameraInputRef.current?.click();
+    }
+  };
+
+  const handleCameraUnavailable = () => {
+    setCameraOpen(false);
+    window.setTimeout(() => cameraInputRef.current?.click(), 0);
+  };
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    await processPhotoFile(file);
+  };
 
+  const processPhotoFile = async (file: File) => {
     setInlineError(null);
     setUnclearNotice(null);
     setCompressing(true);
@@ -403,6 +422,16 @@ export function PlantDoctorSection({
             className="hidden"
             onChange={(e) => void handleFileChange(e)}
           />
+          {cameraOpen && (
+            <InAppCamera
+              onClose={() => setCameraOpen(false)}
+              onUnavailable={handleCameraUnavailable}
+              onCapture={(file) => {
+                setCameraOpen(false);
+                void processPhotoFile(file);
+              }}
+            />
+          )}
 
           {photoPreview ? (
             <div className="relative overflow-hidden rounded-2xl border-2 border-[var(--border-soft)] bg-[var(--surface-soft)]">
@@ -420,7 +449,7 @@ export function PlantDoctorSection({
                   <button
                     type="button"
                     disabled={submitting || compressing}
-                    onClick={() => cameraInputRef.current?.click()}
+                    onClick={openCamera}
                     className="ghibli-btn-surface rounded-xl px-2.5 py-1 text-[11px] font-extrabold"
                   >
                     Νέα λήψη
@@ -441,7 +470,7 @@ export function PlantDoctorSection({
               <button
                 type="button"
                 disabled={submitting || compressing}
-                onClick={() => cameraInputRef.current?.click()}
+                onClick={openCamera}
                 className="ghibli-btn-primary flex min-h-[52px] items-center justify-center gap-2 rounded-2xl px-3 text-sm font-extrabold disabled:opacity-60"
               >
                 <Camera className="h-4 w-4" />

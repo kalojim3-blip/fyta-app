@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
 import { GhibliHeaderBackdrop } from "@/components/GhibliScene";
+import { InAppCamera, isInAppCameraSupported } from "@/components/InAppCamera";
 import {
   computeBalancedCompanionCareProfile,
   formatCompanionPotName,
@@ -167,11 +168,29 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
 
   const primaryCareProfileRef = useRef<PlantCareProfile | null>(initialPrimarySeed);
 
+  const [cameraOpen, setCameraOpen] = useState(false);
+
+  const openCamera = () => {
+    if (isInAppCameraSupported()) {
+      setCameraOpen(true);
+    } else {
+      cameraInputRef.current?.click();
+    }
+  };
+
+  const handleCameraUnavailable = () => {
+    setCameraOpen(false);
+    window.setTimeout(() => cameraInputRef.current?.click(), 0);
+  };
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    await processPhotoFile(file);
+  };
 
+  const processPhotoFile = async (file: File) => {
     setCompressing(true);
     setError(null);
     try {
@@ -453,6 +472,16 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
           onChange={handleFileChange}
           className="hidden"
         />
+        {cameraOpen && (
+          <InAppCamera
+            onClose={() => setCameraOpen(false)}
+            onUnavailable={handleCameraUnavailable}
+            onCapture={(file) => {
+              setCameraOpen(false);
+              void processPhotoFile(file);
+            }}
+          />
+        )}
 
         {photoPreview ? (
           <div className="relative mt-3 overflow-hidden rounded-2xl border-2 border-[var(--border-soft)] bg-[var(--surface-soft)]">
@@ -466,7 +495,7 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
               <button
                 type="button"
                 disabled={compressing}
-                onClick={() => cameraInputRef.current?.click()}
+                onClick={openCamera}
                 className="ghibli-btn-secondary flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold disabled:opacity-60"
               >
                 <Camera className="h-4 w-4 shrink-0" />
@@ -526,7 +555,7 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
               <button
                 type="button"
                 disabled={compressing}
-                onClick={() => cameraInputRef.current?.click()}
+                onClick={openCamera}
                 className="ghibli-btn-primary flex min-h-[56px] items-center justify-center gap-2 rounded-2xl px-3 text-sm font-extrabold disabled:opacity-60"
               >
                 <Camera className="h-4 w-4 shrink-0" />

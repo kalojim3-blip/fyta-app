@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useAppContext, useLuffyScreen } from "@/components/AppContext";
 import { CartoonPlantIcon, GhibliHeaderBackdrop } from "@/components/GhibliScene";
+import { InAppCamera, isInAppCameraSupported } from "@/components/InAppCamera";
 import { SpeciesPreviewModal } from "@/components/SpeciesPreviewModal";
 import { buildFallbackAnalysis } from "@/lib/analysis-defaults";
 import {
@@ -209,11 +210,29 @@ export function PlantWrappedWizard() {
     setCustomSpeciesInput("");
   };
 
+  const [cameraOpen, setCameraOpen] = useState(false);
+
+  const openCamera = () => {
+    if (isInAppCameraSupported()) {
+      setCameraOpen(true);
+    } else {
+      cameraInputRef.current?.click();
+    }
+  };
+
+  const handleCameraUnavailable = () => {
+    setCameraOpen(false);
+    window.setTimeout(() => cameraInputRef.current?.click(), 0);
+  };
+
   const handlePhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    await processPhotoFile(file);
+  };
 
+  const processPhotoFile = async (file: File) => {
     skipPhotoModeRef.current = false;
     setError(null);
     setAnalyzing(true);
@@ -740,6 +759,16 @@ export function PlantWrappedWizard() {
               onChange={handlePhotoSelected}
               className="hidden"
             />
+            {cameraOpen && (
+              <InAppCamera
+                onClose={() => setCameraOpen(false)}
+                onUnavailable={handleCameraUnavailable}
+                onCapture={(file) => {
+                  setCameraOpen(false);
+                  void processPhotoFile(file);
+                }}
+              />
+            )}
 
             <div className="my-6">
               {analyzing && photoPreview ? (
@@ -781,7 +810,7 @@ export function PlantWrappedWizard() {
                     <button
                       type="button"
                       disabled={analyzing}
-                      onClick={() => cameraInputRef.current?.click()}
+                      onClick={openCamera}
                       className="flex min-h-[168px] flex-col items-center justify-center gap-2.5 rounded-2xl border-2 border-black/25 bg-[#FFFDF6] px-3 py-5 text-center text-[#1F3322] shadow-[0_5px_0_rgba(0,0,0,0.2)] transition active:translate-y-0.5"
                     >
                       <div className="flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-black/15 bg-[#E2F5E4] text-[#1F5E38]">
