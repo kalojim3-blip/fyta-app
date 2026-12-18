@@ -30,7 +30,7 @@ import {
   formatCompanionPotName,
 } from "@/lib/companion";
 import { LuffyScreen } from "@/lib/luffy";
-import { compressImageFile } from "@/lib/image-compress";
+import { compressImageFile, GALLERY_IMAGE_ACCEPT } from "@/lib/image-compress";
 import { MAX_ROOM_LENGTH, ROOM_SUGGESTIONS } from "@/lib/rooms";
 import {
   LOCATION_LABELS,
@@ -755,7 +755,7 @@ export function PlantWrappedWizard() {
             <input
               ref={galleryInputRef}
               type="file"
-              accept="image/*"
+              accept={GALLERY_IMAGE_ACCEPT}
               onChange={handlePhotoSelected}
               className="hidden"
             />

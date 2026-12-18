@@ -20,7 +20,7 @@ import {
   DIAGNOSIS_SYMPTOM_CHIPS,
 } from "@/lib/diagnosis";
 import { InAppCamera, isInAppCameraSupported } from "@/components/InAppCamera";
-import { compressImageFile } from "@/lib/image-compress";
+import { compressImageFile, GALLERY_IMAGE_ACCEPT } from "@/lib/image-compress";
 import { PlantDiagnosis, PlantWithMeta } from "@/lib/types";
 
 interface PlantDoctorSectionProps {
@@ -418,7 +418,7 @@ export function PlantDoctorSection({
           <input
             ref={galleryInputRef}
             type="file"
-            accept="image/*"
+            accept={GALLERY_IMAGE_ACCEPT}
             className="hidden"
             onChange={(e) => void handleFileChange(e)}
           />

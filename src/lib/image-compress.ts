@@ -5,6 +5,13 @@ const MAX_DATA_URL_FALLBACK_BYTES = 15 * 1024 * 1024; // 15 MB
 const MAX_PASSTHROUGH_BYTES = 4 * 1024 * 1024; // 4 MB safety-net
 const DECODE_TIMEOUT_MS = 15_000;
 
+/**
+ * Ρητές καταλήξεις εικόνων για το input συλλογής ώστε ο Chrome στο Android
+ * να ανοίγει απευθείας τα αρχεία/συλλογή χωρίς να βγάζει το μενού «Camera / Files».
+ */
+export const GALLERY_IMAGE_ACCEPT =
+  ".jpg,.jpeg,.jfif,.jpe,.png,.webp,.heic,.heif,.avif,.gif,.bmp";
+
 export type DetectedImageFormat =
   | "jpeg"
   | "png"
