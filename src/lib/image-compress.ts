@@ -6,11 +6,10 @@ const MAX_PASSTHROUGH_BYTES = 4 * 1024 * 1024; // 4 MB safety-net
 const DECODE_TIMEOUT_MS = 15_000;
 
 /**
- * Ρητές καταλήξεις εικόνων για το input συλλογής ώστε ο Chrome στο Android
- * να ανοίγει απευθείας τα αρχεία/συλλογή χωρίς να βγάζει το μενού «Camera / Files».
+ * Χρήση "image/*" ώστε στο Android (Samsung/Pixel/κ.λπ.) να ανοίγει
+ * ο επιλογέας φωτογραφιών / Google Photos / Samsung Gallery αντί για τα Files.
  */
-export const GALLERY_IMAGE_ACCEPT =
-  ".jpg,.jpeg,.jfif,.jpe,.png,.webp,.heic,.heif,.avif,.gif,.bmp";
+export const GALLERY_IMAGE_ACCEPT = "image/*";
 
 export type DetectedImageFormat =
   | "jpeg"
