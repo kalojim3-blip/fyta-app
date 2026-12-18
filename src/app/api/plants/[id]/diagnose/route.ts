@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { formatGreekDate } from "@/lib/dates";
 import { MAX_SYMPTOM_TEXT_LENGTH } from "@/lib/diagnosis";
 import { diagnosePlantPhotoWithGemini } from "@/lib/gemini";
-import { hydratePlant, isSupportedPlantImageMime } from "@/lib/plants-server";
+import { detectSupportedPlantImageMime, hydratePlant } from "@/lib/plants-server";
 import { resolveAuthenticatedProfile } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
 import { PlantRow, WateringLogRow } from "@/lib/types";
@@ -73,16 +73,21 @@ export async function POST(req: Request, context: RouteContext) {
       );
     }
 
-    if (!isSupportedPlantImageMime(photo.type)) {
+    if (photo.size > 6 * 1024 * 1024) {
       return NextResponse.json(
-        { error: "Η φωτογραφία πρέπει να είναι σε μορφή JPG, PNG ή WebP." },
+        { error: "Η φωτογραφία είναι πολύ μεγάλη (μέγιστο 6 MB)." },
         { status: 400 }
       );
     }
 
-    if (photo.size > 6 * 1024 * 1024) {
+    const imageBuffer = Buffer.from(await photo.arrayBuffer());
+    const resolvedMime = detectSupportedPlantImageMime(
+      new Uint8Array(imageBuffer),
+      photo.type
+    );
+    if (!resolvedMime) {
       return NextResponse.json(
-        { error: "Η φωτογραφία είναι πολύ μεγάλη (μέγιστο 6 MB)." },
+        { error: "Η φωτογραφία πρέπει να είναι σε μορφή JPG, PNG ή WebP." },
         { status: 400 }
       );
     }
@@ -106,8 +111,7 @@ export async function POST(req: Request, context: RouteContext) {
       intervalAdjustmentDays: existing.interval_adjustment_days,
     });
 
-    const imageBuffer = Buffer.from(await photo.arrayBuffer());
-    const result = await diagnosePlantPhotoWithGemini(imageBuffer, photo.type, {
+    const result = await diagnosePlantPhotoWithGemini(imageBuffer, resolvedMime, {
       name: existing.name,
       recognizedSpecies: existing.care_profile?.recognizedSpecies,
       scientificName: existing.care_profile?.scientificName,

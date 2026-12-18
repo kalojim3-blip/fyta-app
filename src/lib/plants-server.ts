@@ -23,13 +23,68 @@ const VALID_LOCATIONS = new Set<PlantLocation>(["indoor", "balcony"]);
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   "image/jpeg",
   "image/jpg",
+  "image/pjpeg",
   "image/png",
   "image/webp",
 ]);
 
+export type SupportedPlantImageMime = "image/jpeg" | "image/png" | "image/webp";
+
 export function isSupportedPlantImageMime(mimeType: string | null | undefined): boolean {
   if (!mimeType) return false;
-  return ALLOWED_IMAGE_MIME_TYPES.has(mimeType.toLowerCase().trim());
+  const clean = mimeType.split(";")[0].toLowerCase().trim();
+  return ALLOWED_IMAGE_MIME_TYPES.has(clean);
+}
+
+/**
+ * Ανιχνεύει το πραγματικό MIME type μιας εικόνας από τα magic bytes της,
+ * με fallback στο δηλωμένο MIME (χρήσιμο όταν το κινητό στέλνει κενό type).
+ */
+export function detectSupportedPlantImageMime(
+  bytes: Uint8Array,
+  declaredMime?: string | null
+): SupportedPlantImageMime | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+
+  // Fallback στο declaredMime μόνο αν δεν έχουμε bytes (π.χ. tests) ή δεν αναγνωρίστηκαν
+  if (bytes.length === 0 && isSupportedPlantImageMime(declaredMime)) {
+    const clean = declaredMime!.split(";")[0].toLowerCase().trim();
+    if (clean === "image/png") return "image/png";
+    if (clean === "image/webp") return "image/webp";
+    return "image/jpeg";
+  }
+
+  return null;
 }
 
 export interface ParsedPlantPayload {
@@ -154,7 +209,22 @@ export async function parseRequestPlantInput(req: Request) {
 
     for (const [key, value] of formData.entries()) {
       if (key === "photo" && value instanceof File && value.size > 0) {
-        photoFile = value;
+        if (!isSupportedPlantImageMime(value.type)) {
+          const headerBuf = await value.slice(0, 16).arrayBuffer();
+          const detected = detectSupportedPlantImageMime(
+            new Uint8Array(headerBuf),
+            value.type
+          );
+          if (detected) {
+            photoFile = new File([value], value.name || "plant.jpg", {
+              type: detected,
+            });
+          } else {
+            photoFile = value;
+          }
+        } else {
+          photoFile = value;
+        }
       } else if (typeof value === "string") {
         fields[key] = value;
       }

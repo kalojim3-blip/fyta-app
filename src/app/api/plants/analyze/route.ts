@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { DEFAULT_SPECIES_CANDIDATES } from "@/lib/analysis-defaults";
 import { analyzePlantPhotoWithGemini } from "@/lib/gemini";
-import { isSupportedPlantImageMime } from "@/lib/plants-server";
+import { detectSupportedPlantImageMime } from "@/lib/plants-server";
 import { resolveAuthenticatedProfile } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
 import { attachWikipediaPreviews } from "@/lib/wikipedia";
@@ -58,13 +58,6 @@ export async function POST(req: Request) {
       );
     }
 
-    if (!isSupportedPlantImageMime(photo.type)) {
-      return NextResponse.json(
-        { error: "Η φωτογραφία πρέπει να είναι σε μορφή JPG, PNG ή WebP." },
-        { status: 400 }
-      );
-    }
-
     if (photo.size > 6 * 1024 * 1024) {
       return NextResponse.json(
         { error: "Η φωτογραφία είναι πολύ μεγάλη (μέγιστο 6 MB)." },
@@ -73,9 +66,20 @@ export async function POST(req: Request) {
     }
 
     const arrayBuffer = await photo.arrayBuffer();
+    const resolvedMime = detectSupportedPlantImageMime(
+      new Uint8Array(arrayBuffer),
+      photo.type
+    );
+    if (!resolvedMime) {
+      return NextResponse.json(
+        { error: "Η φωτογραφία πρέπει να είναι σε μορφή JPG, PNG ή WebP." },
+        { status: 400 }
+      );
+    }
+
     const analysis = await analyzePlantPhotoWithGemini(
       Buffer.from(arrayBuffer),
-      photo.type
+      resolvedMime
     );
     const [primaryWithPreviews, secondaryWithPreviews] = await Promise.all([
       attachWikipediaPreviews(analysis.speciesCandidates),

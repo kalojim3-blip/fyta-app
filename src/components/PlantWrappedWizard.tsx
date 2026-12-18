@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Droplets,
   Home,
+  ImagePlus,
   Loader2,
   Pencil,
   Ruler,
@@ -62,7 +63,22 @@ const STEP_GRADIENTS = [
 export function PlantWrappedWizard() {
   const router = useRouter();
   const { theme, upsertPlant } = useAppContext();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+  const photoPreviewRef = useRef<string | null>(null);
+
+  const revokePhotoPreview = () => {
+    if (photoPreviewRef.current) {
+      URL.revokeObjectURL(photoPreviewRef.current);
+      photoPreviewRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      revokePhotoPreview();
+    };
+  }, []);
 
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState<"next" | "prev">("next");
@@ -206,6 +222,7 @@ export function PlantWrappedWizard() {
       try {
         compressed = await compressImageFile(file);
       } catch (compressErr) {
+        revokePhotoPreview();
         setPhotoFile(null);
         setPhotoPreview(null);
         setError(
@@ -215,8 +232,11 @@ export function PlantWrappedWizard() {
         );
         return;
       }
+      revokePhotoPreview();
+      const nextPreviewUrl = URL.createObjectURL(compressed);
+      photoPreviewRef.current = nextPreviewUrl;
       setPhotoFile(compressed);
-      setPhotoPreview(URL.createObjectURL(compressed));
+      setPhotoPreview(nextPreviewUrl);
 
       const formData = new FormData();
       formData.append("photo", compressed);
@@ -259,6 +279,7 @@ export function PlantWrappedWizard() {
 
   const handleSkipPhoto = () => {
     skipPhotoModeRef.current = true;
+    revokePhotoPreview();
     setPhotoFile(null);
     setPhotoPreview(null);
     applyAnalysisDefaults(buildFallbackAnalysis(null));
@@ -705,7 +726,15 @@ export function PlantWrappedWizard() {
             </div>
 
             <input
-              ref={fileInputRef}
+              ref={cameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={handlePhotoSelected}
+              className="hidden"
+            />
+            <input
+              ref={galleryInputRef}
               type="file"
               accept="image/*"
               onChange={handlePhotoSelected}
@@ -734,23 +763,59 @@ export function PlantWrappedWizard() {
                     </p>
                   </div>
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  disabled={analyzing}
-                  onClick={() => fileInputRef.current?.click()}
-                  className="flex min-h-[240px] w-full flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed border-white/75 bg-white/20 px-6 py-8 text-center shadow-[0_6px_0_rgba(0,0,0,0.18)] transition active:translate-y-0.5"
-                >
-                  <div className="flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-black/20 bg-[#FFFDF6] text-[var(--ink-primary)] shadow-[0_4px_0_rgba(0,0,0,0.2)]">
-                    <Camera className="h-8 w-8" />
+              ) : analyzing ? (
+                <div className="flex min-h-[240px] w-full flex-col items-center justify-center gap-3 rounded-3xl border-2 border-white/55 bg-black/25 px-6 py-8 text-center shadow-[0_6px_0_rgba(0,0,0,0.18)]">
+                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-white/50 bg-white/25">
+                    <Loader2 className="h-8 w-8 animate-spin text-white" />
                   </div>
-                  <span className="font-display text-xl font-extrabold">
-                    Λήψη ή επιλογή φωτογραφίας
-                  </span>
-                  <span className="max-w-[260px] text-xs font-medium leading-relaxed text-white/95">
+                  <p className="font-display text-lg font-extrabold">
+                    Προετοιμασία φωτογραφίας...
+                  </p>
+                  <p className="max-w-[260px] text-xs font-medium leading-relaxed text-white/90">
+                    Προσαρμόζουμε τη φωτογραφία για γρήγορη αναγνώριση
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-3xl border-2 border-dashed border-white/75 bg-white/20 p-4 shadow-[0_6px_0_rgba(0,0,0,0.18)]">
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      disabled={analyzing}
+                      onClick={() => cameraInputRef.current?.click()}
+                      className="flex min-h-[168px] flex-col items-center justify-center gap-2.5 rounded-2xl border-2 border-black/25 bg-[#FFFDF6] px-3 py-5 text-center text-[#1F3322] shadow-[0_5px_0_rgba(0,0,0,0.2)] transition active:translate-y-0.5"
+                    >
+                      <div className="flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-black/15 bg-[#E2F5E4] text-[#1F5E38]">
+                        <Camera className="h-7 w-7" />
+                      </div>
+                      <span className="font-display text-lg font-extrabold">
+                        Κάμερα
+                      </span>
+                      <span className="text-[11px] font-semibold text-[#48614B]">
+                        Νέα λήψη
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={analyzing}
+                      onClick={() => galleryInputRef.current?.click()}
+                      className="flex min-h-[168px] flex-col items-center justify-center gap-2.5 rounded-2xl border-2 border-white/55 bg-white/20 px-3 py-5 text-center text-white shadow-[0_5px_0_rgba(0,0,0,0.14)] transition active:translate-y-0.5"
+                    >
+                      <div className="flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-white/45 bg-white/25 text-white">
+                        <ImagePlus className="h-7 w-7" />
+                      </div>
+                      <span className="font-display text-lg font-extrabold">
+                        Από συλλογή
+                      </span>
+                      <span className="text-[11px] font-semibold text-white/90">
+                        Έτοιμη εικόνα
+                      </span>
+                    </button>
+                  </div>
+                  <p className="mt-3.5 text-center text-xs font-medium leading-relaxed text-white/95">
                     Συμπεριλάβετε και τη γλάστρα στο κάδρο για καλύτερη εκτίμηση
-                  </span>
-                </button>
+                  </p>
+                </div>
               )}
             </div>
 

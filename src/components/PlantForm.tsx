@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -48,7 +48,22 @@ interface PlantFormProps {
 export function PlantForm({ mode, initialPlant }: PlantFormProps) {
   const router = useRouter();
   const { theme, upsertPlant } = useAppContext();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+  const localPreviewUrlRef = useRef<string | null>(null);
+
+  const revokeLocalPreview = () => {
+    if (localPreviewUrlRef.current) {
+      URL.revokeObjectURL(localPreviewUrlRef.current);
+      localPreviewUrlRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      revokeLocalPreview();
+    };
+  }, []);
 
   const [name, setName] = useState(initialPlant?.name ?? "");
   const [potSize, setPotSize] = useState<PotSize>(initialPlant?.pot_size ?? "md");
@@ -161,9 +176,11 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
     setError(null);
     try {
       const compressed = await compressImageFile(file);
+      revokeLocalPreview();
+      const previewUrl = URL.createObjectURL(compressed);
+      localPreviewUrlRef.current = previewUrl;
       setPhotoFile(compressed);
       setRemovePhoto(false);
-      const previewUrl = URL.createObjectURL(compressed);
       setPhotoPreview(previewUrl);
     } catch (err) {
       setError(
@@ -177,12 +194,16 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
   };
 
   const handleRemovePhoto = () => {
+    revokeLocalPreview();
     setPhotoFile(null);
     setPhotoPreview(null);
     setRemovePhoto(true);
     setAnalysisMessage(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
+    if (cameraInputRef.current) {
+      cameraInputRef.current.value = "";
+    }
+    if (galleryInputRef.current) {
+      galleryInputRef.current.value = "";
     }
   };
 
@@ -418,7 +439,15 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
         </p>
 
         <input
-          ref={fileInputRef}
+          ref={cameraInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={handleFileChange}
+          className="hidden"
+        />
+        <input
+          ref={galleryInputRef}
           type="file"
           accept="image/*"
           onChange={handleFileChange}
@@ -433,23 +462,32 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
               alt="Προεπισκόπηση φυτού"
               className="h-56 w-full object-cover"
             />
-            <div className="flex gap-2 border-t-2 border-[var(--border-soft)] bg-[var(--surface-card)] p-2.5">
+            <div className="grid grid-cols-3 gap-2 border-t-2 border-[var(--border-soft)] bg-[var(--surface-card)] p-2.5">
               <button
                 type="button"
                 disabled={compressing}
-                onClick={() => fileInputRef.current?.click()}
-                className="ghibli-btn-secondary flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold disabled:opacity-60"
+                onClick={() => cameraInputRef.current?.click()}
+                className="ghibli-btn-secondary flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold disabled:opacity-60"
               >
-                <Camera className="h-4 w-4" />
-                {compressing ? "Προετοιμασία..." : "Αλλαγή φωτογραφίας"}
+                <Camera className="h-4 w-4 shrink-0" />
+                <span>{compressing ? "..." : "Κάμερα"}</span>
+              </button>
+              <button
+                type="button"
+                disabled={compressing}
+                onClick={() => galleryInputRef.current?.click()}
+                className="ghibli-btn-surface flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold disabled:opacity-60"
+              >
+                <ImagePlus className="h-4 w-4 shrink-0 text-[var(--btn-primary-bg)]" />
+                <span>{compressing ? "..." : "Συλλογή"}</span>
               </button>
               <button
                 type="button"
                 onClick={handleRemovePhoto}
-                className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--accent-warm)]/40 bg-[var(--accent-warm-soft)] px-3 text-sm font-bold text-[var(--accent-warm-text)]"
+                className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border-2 border-[var(--accent-warm)]/40 bg-[var(--accent-warm-soft)] px-2 text-xs font-bold text-[var(--accent-warm-text)]"
               >
-                <Trash2 className="h-4 w-4" />
-                Αφαίρεση
+                <Trash2 className="h-4 w-4 shrink-0" />
+                <span>Αφαίρεση</span>
               </button>
             </div>
             {photoFile && (
@@ -475,34 +513,39 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
               </div>
             )}
           </div>
+        ) : compressing ? (
+          <div className="mt-3 flex min-h-[110px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[var(--btn-primary-border)]/50 bg-[var(--surface-soft)] px-4 py-5 text-center">
+            <Loader2 className="h-7 w-7 animate-spin text-[var(--btn-primary-bg)]" />
+            <span className="text-sm font-bold text-[var(--btn-primary-bg)]">
+              Προετοιμασία φωτογραφίας...
+            </span>
+          </div>
         ) : (
-          <button
-            type="button"
-            disabled={compressing}
-            onClick={() => fileInputRef.current?.click()}
-            className="mt-3 flex min-h-[124px] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[var(--btn-primary-border)]/50 bg-[var(--surface-soft)] px-4 py-5 text-center transition active:bg-[var(--surface-tinted)]"
-          >
-            {compressing ? (
-              <>
-                <Loader2 className="h-7 w-7 animate-spin text-[var(--btn-primary-bg)]" />
-                <span className="text-sm font-bold text-[var(--btn-primary-bg)]">
-                  Προετοιμασία φωτογραφίας...
-                </span>
-              </>
-            ) : (
-              <>
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-[var(--btn-primary-border)]/35 bg-[var(--surface-tinted)] text-[var(--btn-primary-bg)]">
-                  <ImagePlus className="h-6 w-6" />
-                </div>
-                <span className="font-display text-sm font-extrabold text-[var(--ink-primary)]">
-                  Επιλογή ή λήψη φωτογραφίας
-                </span>
-                <span className="text-xs font-medium text-[var(--ink-secondary)]">
-                  Προαιρετική φωτογραφία φυτού & γλάστρας
-                </span>
-              </>
-            )}
-          </button>
+          <div className="mt-3 space-y-2">
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={compressing}
+                onClick={() => cameraInputRef.current?.click()}
+                className="ghibli-btn-primary flex min-h-[56px] items-center justify-center gap-2 rounded-2xl px-3 text-sm font-extrabold disabled:opacity-60"
+              >
+                <Camera className="h-4 w-4 shrink-0" />
+                <span>Κάμερα</span>
+              </button>
+              <button
+                type="button"
+                disabled={compressing}
+                onClick={() => galleryInputRef.current?.click()}
+                className="ghibli-btn-surface flex min-h-[56px] items-center justify-center gap-2 rounded-2xl px-3 text-sm font-extrabold disabled:opacity-60"
+              >
+                <ImagePlus className="h-4 w-4 shrink-0 text-[var(--btn-primary-bg)]" />
+                <span>Από συλλογή</span>
+              </button>
+            </div>
+            <p className="text-center text-xs font-medium text-[var(--ink-secondary)]">
+              Προαιρετική φωτογραφία φυτού & γλάστρας
+            </p>
+          </div>
         )}
       </section>
 
