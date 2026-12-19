@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   compressImageFile,
+  dataUrlToBlob,
   detectImageFormatFromBytes,
   inferImageMimeFromMeta,
   isKnownNonImageBytes,
@@ -9,6 +10,7 @@ import {
 import {
   detectSupportedPlantImageMime,
   isSupportedPlantImageMime,
+  parseRequestPlantInput,
 } from "@/lib/plants-server";
 
 function asciiBytes(text: string): number[] {
@@ -179,5 +181,72 @@ describe("photo compatibility helpers (all mobile brands & HEIC)", () => {
       type: "video/mp4",
     });
     await expect(compressImageFile(mp4File)).rejects.toThrow("όχι βίντεο");
+  });
+
+  it("converts valid JPEG data URLs via dataUrlToBlob and rejects invalid inputs", async () => {
+    const valid = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+    const blob = dataUrlToBlob(valid);
+    expect(blob).not.toBeNull();
+    expect(blob?.type).toBe("image/jpeg");
+    expect(blob?.size).toBeGreaterThan(0);
+
+    const bytes = new Uint8Array(await blob!.arrayBuffer());
+    expect(bytes[0]).toBe(0xff);
+    expect(bytes[1]).toBe(0xd8);
+    expect(bytes[2]).toBe(0xff);
+
+    expect(dataUrlToBlob("not-a-data-url")).toBeNull();
+    expect(dataUrlToBlob("data:image/jpeg;base64,!!!invalid!!!")).toBeNull();
+  });
+
+  it("validates magic bytes and normalizes MIME in parseRequestPlantInput", async () => {
+    const makeRequest = (photo: File) => {
+      const fd = new FormData();
+      fd.append("name", "Μονστέρα");
+      fd.append("pot_size", "md");
+      fd.append("pot_material", "plastic");
+      fd.append("location", "indoor");
+      fd.append("has_drainage", "true");
+      fd.append("photo", photo);
+      return new Request("http://localhost/api/plants", {
+        method: "POST",
+        body: fd,
+      });
+    };
+
+    const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+
+    const emptyMimeParsed = await parseRequestPlantInput(
+      makeRequest(new File([jpegBytes.buffer as ArrayBuffer], "plant", { type: "" }))
+    );
+    expect(emptyMimeParsed.ok).toBe(true);
+    if (emptyMimeParsed.ok) {
+      expect(emptyMimeParsed.data.photoFile?.type).toBe("image/jpeg");
+    }
+
+    const pjpegParsed = await parseRequestPlantInput(
+      makeRequest(
+        new File([jpegBytes.buffer as ArrayBuffer], "plant.jpg", {
+          type: "image/pjpeg",
+        })
+      )
+    );
+    expect(pjpegParsed.ok).toBe(true);
+    if (pjpegParsed.ok) {
+      expect(pjpegParsed.data.photoFile?.type).toBe("image/jpeg");
+    }
+
+    const spoofedPdf = new Uint8Array(asciiBytes("%PDF-1.7 fake image"));
+    const spoofedParsed = await parseRequestPlantInput(
+      makeRequest(
+        new File([spoofedPdf.buffer as ArrayBuffer], "fake.jpg", {
+          type: "image/jpeg",
+        })
+      )
+    );
+    expect(spoofedParsed.ok).toBe(false);
+    if (!spoofedParsed.ok) {
+      expect(spoofedParsed.error).toContain("JPG, PNG ή WebP");
+    }
   });
 });

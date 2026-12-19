@@ -420,7 +420,7 @@ async function tryDecodeBlob(blob: Blob): Promise<DecodedSource | null> {
   return decodeWithHtmlImage(blob);
 }
 
-function dataUrlToBlob(dataUrl: string): Blob | null {
+export function dataUrlToBlob(dataUrl: string): Blob | null {
   const commaIdx = dataUrl.indexOf(",");
   if (commaIdx === -1) return null;
   const header = dataUrl.slice(0, commaIdx);
@@ -568,7 +568,7 @@ export async function compressImageFile(file: File): Promise<File> {
   const resolvedMime =
     detectedFromBytes?.mime ?? inferredFromMeta ?? "image/jpeg";
   const safeName = file.name.replace(/\.[^.]+$/, "") || "plant";
-  const isHeic = isLikelyHeicFile(file, headerBytes);
+  let isHeic = isLikelyHeicFile(file, headerBytes);
 
   // Αν το αρχικό file έχει κενό ή λάθος MIME, φτιάχνουμε Blob view με το σωστό MIME
   let workingBlob: Blob =
@@ -592,6 +592,9 @@ export async function compressImageFile(file: File): Promise<File> {
           throw new Error(NON_IMAGE_FILE_ERROR);
         }
         const memDetected = detectImageFormatFromBytes(memBytes);
+        if (!isHeic && memDetected?.format === "heic") {
+          isHeic = true;
+        }
         workingBlob = new Blob([buffer], {
           type: memDetected?.mime ?? resolvedMime,
         });
@@ -604,26 +607,12 @@ export async function compressImageFile(file: File): Promise<File> {
       }
     }
 
-    // 3. Αυτόματη μετατροπή HEIC/HEIF -> JPEG (Samsung High Efficiency / iPhone AirDrop)
-    if (!decoded) {
-      let shouldConvertHeic = isHeic;
-      if (!shouldConvertHeic && !detectedFromBytes) {
-        try {
-          const { isHeic: checkHeic } = await import("heic-to");
-          const tempFile = new File([workingBlob], file.name || "photo.heic", {
-            type: workingBlob.type,
-          });
-          shouldConvertHeic = await checkHeic(tempFile);
-        } catch {
-          shouldConvertHeic = false;
-        }
-      }
-
-      if (shouldConvertHeic) {
-        const jpegBlob = await convertHeicBlobToJpeg(workingBlob);
-        if (jpegBlob) {
-          decoded = await tryDecodeBlob(jpegBlob);
-        }
+    // 3. Αυτόματη μετατροπή HEIC/HEIF -> JPEG (μόνο όταν πράγματι είναι HEIC,
+    // ώστε να μην κατεβαίνει άσκοπα το heic-to για μη-HEIC αρχεία)
+    if (!decoded && isHeic) {
+      const jpegBlob = await convertHeicBlobToJpeg(workingBlob);
+      if (jpegBlob) {
+        decoded = await tryDecodeBlob(jpegBlob);
       }
     }
 

@@ -220,9 +220,9 @@ export function PlantWrappedWizard() {
     }
   };
 
-  const handleCameraUnavailable = () => {
+  const handleFallbackNativeCamera = () => {
     setCameraOpen(false);
-    window.setTimeout(() => cameraInputRef.current?.click(), 0);
+    cameraInputRef.current?.click();
   };
 
   const handlePhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -762,7 +762,7 @@ export function PlantWrappedWizard() {
             {cameraOpen && (
               <InAppCamera
                 onClose={() => setCameraOpen(false)}
-                onUnavailable={handleCameraUnavailable}
+                onFallbackNativeCamera={handleFallbackNativeCamera}
                 onCapture={(file) => {
                   setCameraOpen(false);
                   void processPhotoFile(file);

@@ -209,22 +209,23 @@ export async function parseRequestPlantInput(req: Request) {
 
     for (const [key, value] of formData.entries()) {
       if (key === "photo" && value instanceof File && value.size > 0) {
-        if (!isSupportedPlantImageMime(value.type)) {
-          const headerBuf = await value.slice(0, 16).arrayBuffer();
-          const detected = detectSupportedPlantImageMime(
-            new Uint8Array(headerBuf),
-            value.type
-          );
-          if (detected) {
-            photoFile = new File([value], value.name || "plant.jpg", {
-              type: detected,
-            });
-          } else {
-            photoFile = value;
-          }
-        } else {
-          photoFile = value;
+        const headerBuf = await value.slice(0, 16).arrayBuffer();
+        const detected = detectSupportedPlantImageMime(
+          new Uint8Array(headerBuf),
+          value.type
+        );
+        if (!detected) {
+          return {
+            ok: false as const,
+            error: "Η φωτογραφία πρέπει να είναι σε μορφή JPG, PNG ή WebP.",
+          };
         }
+        photoFile =
+          value.type === detected
+            ? value
+            : new File([value], value.name || "plant.jpg", {
+                type: detected,
+              });
       } else if (typeof value === "string") {
         fields[key] = value;
       }
@@ -241,10 +242,17 @@ export async function uploadPlantPhoto(
   file: File
 ): Promise<string> {
   await ensurePhotoBucket(supabase);
+  const cleanType = file.type.split(";")[0].toLowerCase().trim();
+  const normalizedContentType: SupportedPlantImageMime =
+    cleanType === "image/png"
+      ? "image/png"
+      : cleanType === "image/webp"
+        ? "image/webp"
+        : "image/jpeg";
   const ext =
-    file.type === "image/png"
+    normalizedContentType === "image/png"
       ? "png"
-      : file.type === "image/webp"
+      : normalizedContentType === "image/webp"
         ? "webp"
         : "jpg";
   const path = `plants/${crypto.randomUUID()}.${ext}`;
@@ -253,7 +261,7 @@ export async function uploadPlantPhoto(
   const { error } = await supabase.storage
     .from(PHOTO_BUCKET)
     .upload(path, Buffer.from(arrayBuffer), {
-      contentType: file.type || "image/jpeg",
+      contentType: normalizedContentType,
       upsert: false,
     });
 

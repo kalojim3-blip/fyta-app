@@ -178,9 +178,9 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
     }
   };
 
-  const handleCameraUnavailable = () => {
+  const handleFallbackNativeCamera = () => {
     setCameraOpen(false);
-    window.setTimeout(() => cameraInputRef.current?.click(), 0);
+    cameraInputRef.current?.click();
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -475,7 +475,7 @@ export function PlantForm({ mode, initialPlant }: PlantFormProps) {
         {cameraOpen && (
           <InAppCamera
             onClose={() => setCameraOpen(false)}
-            onUnavailable={handleCameraUnavailable}
+            onFallbackNativeCamera={handleFallbackNativeCamera}
             onCapture={(file) => {
               setCameraOpen(false);
               void processPhotoFile(file);
