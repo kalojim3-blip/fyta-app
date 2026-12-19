@@ -31,6 +31,13 @@ export type LuffyReactionType = LuffyActionType;
 
 export const LUFFY_MUTED_KEY = "fyta_luffy_muted";
 export const LUFFY_VISIBLE_KEY = "fyta_luffy_visible";
+export const DEFAULT_LUFFY_VISIBLE = false;
+
+export function resolveStoredLuffyVisibility(
+  storedValue: string | null | undefined
+): boolean {
+  return storedValue === "1";
+}
 
 export const LUFFY_AWAY_MIN_MS = 3000;
 export const LUFFY_AWAY_MAX_MS = 4800;

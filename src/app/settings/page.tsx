@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   Bell,
   BellOff,
+  BookOpen,
   Check,
   CheckCircle2,
   ChevronRight,
@@ -28,6 +29,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { useAppContext } from "@/components/AppContext";
+import { AppGuideModal } from "@/components/AppGuideModal";
 import { GhibliHeaderBackdrop, ThemePreviewSwatch } from "@/components/GhibliScene";
 import { InstallAppCard } from "@/components/InstallAppCard";
 import { InviteFriendCard } from "@/components/InviteFriendCard";
@@ -188,6 +190,7 @@ export default function SettingsPage() {
   const [pinMessage, setPinMessage] = useState<string | null>(null);
   const [pinError, setPinError] = useState<string | null>(null);
   const [locking, setLocking] = useState(false);
+  const [guideModalOpen, setGuideModalOpen] = useState(false);
 
   const loadProfiles = useCallback(async () => {
     try {
@@ -815,6 +818,30 @@ export default function SettingsPage() {
         />
       )}
 
+      {/* 0β. Τι μπορεί να κάνει η εφαρμογή */}
+      <section className="ghibli-card p-4">
+        <button
+          type="button"
+          onClick={() => setGuideModalOpen(true)}
+          className="flex w-full items-center justify-between gap-3 text-left transition active:translate-y-0.5"
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-[var(--btn-primary-border)]/45 bg-[var(--surface-tinted)] text-[var(--btn-primary-bg)]">
+              <BookOpen className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="font-display text-base font-extrabold text-[var(--ink-primary)]">
+                Τι μπορεί να κάνει η εφαρμογή
+              </h2>
+              <p className="text-xs font-medium text-[var(--ink-secondary)]">
+                Σύντομος οδηγός με τις βασικές λειτουργίες του FytaApp
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="h-5 w-5 shrink-0 text-[var(--btn-primary-bg)]" />
+        </button>
+      </section>
+
       {/* 1. Το Προφίλ μου & Θέμα εμφάνισης */}
       {profilesSchemaReady && activeProfile && (
         <section className="ghibli-card space-y-3.5 p-4">
@@ -1096,7 +1123,7 @@ export default function SettingsPage() {
                   Εμφάνιση Luffy στις οθόνες
                 </p>
                 <p className="text-[11px] font-medium text-[var(--ink-secondary)]">
-                  Περπατάει, μυρίζει και κάνει παρέα (το «Χ» πάνω του τον κρύβει προσωρινά)
+                  Εμφανίζεται μόνο αν τον ενεργοποιήσετε (το «Χ» πάνω του τον κρύβει προσωρινά)
                 </p>
               </div>
             </div>
@@ -1752,6 +1779,12 @@ export default function SettingsPage() {
 
       {/* 6. Προσθήκη στην αρχική οθόνη */}
       <InstallAppCard />
+
+      <AppGuideModal
+        open={guideModalOpen}
+        onClose={() => setGuideModalOpen(false)}
+        source="settings"
+      />
     </div>
   );
 }

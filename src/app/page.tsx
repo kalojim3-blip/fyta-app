@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  BookOpen,
   CheckCheck,
   ChevronRight,
   Clock,
@@ -15,8 +16,10 @@ import {
   Ruler,
   Sparkles,
   SunSnow,
+  X,
 } from "lucide-react";
 import { useAppContext, useLuffyScreen } from "@/components/AppContext";
+import { AppGuideModal } from "@/components/AppGuideModal";
 import {
   CartoonAllDoneScene,
   CartoonPlantIcon,
@@ -25,6 +28,7 @@ import {
 import { ProfileAvatar } from "@/components/ProfileAvatar";
 import { UndoToast } from "@/components/UndoToast";
 import { WeatherAlertBanner } from "@/components/WeatherAlertBanner";
+import { getAppGuideDismissedKey } from "@/lib/app-guide";
 import { formatGreekDate, getAthensToday } from "@/lib/dates";
 import {
   countPlantsWithoutRoom,
@@ -66,6 +70,8 @@ export default function TodayPage() {
   const [wateringAll, setWateringAll] = useState(false);
   const [weatherAlert, setWeatherAlert] = useState<WeatherAlert | null>(null);
   const [weatherDismissed, setWeatherDismissed] = useState(false);
+  const [guideBannerVisible, setGuideBannerVisible] = useState(false);
+  const [guideModalOpen, setGuideModalOpen] = useState(false);
 
   const dismissToast = useCallback(() => {
     if (toastTimerRef.current) {
@@ -324,6 +330,34 @@ export default function TodayPage() {
     }
   };
 
+  useEffect(() => {
+    if (!auth.authenticated) {
+      setGuideBannerVisible(false);
+      return;
+    }
+    try {
+      const key = getAppGuideDismissedKey(auth.currentProfile?.id);
+      setGuideBannerVisible(localStorage.getItem(key) !== "1");
+    } catch {
+      setGuideBannerVisible(true);
+    }
+  }, [auth.authenticated, auth.currentProfile?.id]);
+
+  const markGuideSeen = useCallback(() => {
+    setGuideBannerVisible(false);
+    try {
+      const key = getAppGuideDismissedKey(auth.currentProfile?.id);
+      localStorage.setItem(key, "1");
+    } catch {
+      // Αγνοούμε σιωπηλά
+    }
+  }, [auth.currentProfile?.id]);
+
+  const handleOpenGuideFromHome = () => {
+    markGuideSeen();
+    setGuideModalOpen(true);
+  };
+
   return (
     <div className="px-4 pt-5 pb-6">
       <header className="ghibli-hero relative mb-5 overflow-hidden p-5">
@@ -366,6 +400,41 @@ export default function TodayPage() {
           </Link>
         </div>
       </header>
+
+      {!loading && !error && guideBannerVisible && (
+        <section
+          aria-label="Γρήγορος οδηγός εφαρμογής"
+          className="ghibli-card mb-4 flex items-start gap-3 border-[var(--btn-primary-border)]/45 bg-[var(--surface-tinted)] p-3.5"
+        >
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[var(--btn-primary-border)]/40 bg-[var(--surface-card)] text-[var(--btn-primary-bg)]">
+            <BookOpen className="h-5 w-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="font-display text-sm font-extrabold leading-snug text-[var(--ink-primary)]">
+              Καλώς ήρθες!
+            </p>
+            <p className="mt-0.5 text-xs font-medium leading-relaxed text-[var(--ink-secondary)]">
+              Πάτα εδώ για να δεις τι μπορεί να κάνει η εφαρμογή.
+            </p>
+            <button
+              type="button"
+              onClick={handleOpenGuideFromHome}
+              className="ghibli-btn-primary mt-2.5 inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold"
+            >
+              <span>Δες τι κάνει</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={markGuideSeen}
+            aria-label="Κλείσιμο οδηγού καλωσορίσματος"
+            className="ghibli-btn-surface flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </section>
+      )}
 
       {loading ? (
         <div className="flex flex-col items-center justify-center py-16 text-[var(--ink-secondary)]">
@@ -744,6 +813,12 @@ export default function TodayPage() {
           )}
         </div>
       )}
+
+      <AppGuideModal
+        open={guideModalOpen}
+        onClose={() => setGuideModalOpen(false)}
+        source="home"
+      />
 
       <UndoToast
         message={toastState?.message ?? null}

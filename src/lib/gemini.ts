@@ -48,12 +48,15 @@ export interface GeminiModelConfig {
   timeoutMs: number;
 }
 
+export const GEMINI_CARE_DEADLINE_MS = 52_000;
+
 export const DEFAULT_GEMINI_CARE_MODELS: GeminiModelConfig[] = [
-  { model: "gemini-3.8-flash", thinkingBudget: 512, timeoutMs: 18_000 },
-  { model: "gemini-3.6-flash", thinkingBudget: 512, timeoutMs: 16_000 },
-  { model: "gemini-3.5-flash", timeoutMs: 14_000 },
-  { model: "gemini-3.5-flash-lite", timeoutMs: 10_000 },
-  { model: "gemini-3.1-flash-lite", timeoutMs: 10_000 },
+  { model: "gemini-3-flash-preview", thinkingBudget: 512, timeoutMs: 14_000 },
+  { model: "gemini-3.8-flash", thinkingBudget: 512, timeoutMs: 10_000 },
+  { model: "gemini-3.5-flash", thinkingBudget: 512, timeoutMs: 8_000 },
+  { model: "gemini-3.5-flash-lite", thinkingBudget: 512, timeoutMs: 10_000 },
+  { model: "gemini-flash-lite-latest", timeoutMs: 8_000 },
+  { model: "gemini-3.1-flash-lite", timeoutMs: 8_000 },
 ];
 
 const ALL_POT_SIZES: PotSize[] = ["md", "sm", "lg", "xs", "xl"];
@@ -878,7 +881,7 @@ function getOrderedGeminiCareModels(): GeminiModelConfig[] {
   const configured = process.env.GEMINI_CARE_MODEL?.trim();
   if (!configured) return DEFAULT_GEMINI_CARE_MODELS;
   return [
-    { model: configured, timeoutMs: 18_000 },
+    { model: configured, timeoutMs: 14_000 },
     ...DEFAULT_GEMINI_CARE_MODELS.filter((cfg) => cfg.model !== configured),
   ];
 }
@@ -900,7 +903,7 @@ export async function evaluatePlantCareWithGemini(
 
   const prompt = buildCareEvaluationPrompt(input);
   const models = getOrderedGeminiCareModels();
-  const deadlineAt = Date.now() + 45_000;
+  const deadlineAt = Date.now() + GEMINI_CARE_DEADLINE_MS;
 
   for (const cfg of models) {
     const remainingMs = deadlineAt - Date.now();
@@ -970,12 +973,15 @@ export async function evaluatePlantCareWithGemini(
   );
 }
 
+export const GEMINI_DOCTOR_DEADLINE_MS = 52_000;
+
 export const DEFAULT_GEMINI_DOCTOR_MODELS: GeminiModelConfig[] = [
-  { model: "gemini-3.8-flash", thinkingBudget: 512, timeoutMs: 22_000 },
-  { model: "gemini-3.6-flash", thinkingBudget: 512, timeoutMs: 18_000 },
-  { model: "gemini-3.5-flash", timeoutMs: 16_000 },
-  { model: "gemini-3.5-flash-lite", timeoutMs: 12_000 },
-  { model: "gemini-2.5-flash", timeoutMs: 14_000 },
+  { model: "gemini-3-flash-preview", thinkingBudget: 512, timeoutMs: 14_000 },
+  { model: "gemini-3.8-flash", thinkingBudget: 512, timeoutMs: 10_000 },
+  { model: "gemini-3.5-flash", thinkingBudget: 512, timeoutMs: 8_000 },
+  { model: "gemini-3.5-flash-lite", thinkingBudget: 512, timeoutMs: 10_000 },
+  { model: "gemini-flash-lite-latest", timeoutMs: 8_000 },
+  { model: "gemini-3.1-flash-lite", timeoutMs: 8_000 },
 ];
 
 export interface PlantDiagnosisInput {
@@ -1212,7 +1218,7 @@ function getOrderedGeminiDoctorModels(): GeminiModelConfig[] {
   const configured = process.env.GEMINI_DOCTOR_MODEL?.trim();
   if (!configured) return DEFAULT_GEMINI_DOCTOR_MODELS;
   return [
-    { model: configured, timeoutMs: 22_000 },
+    { model: configured, timeoutMs: 14_000 },
     ...DEFAULT_GEMINI_DOCTOR_MODELS.filter((cfg) => cfg.model !== configured),
   ];
 }
@@ -1243,7 +1249,7 @@ export async function diagnosePlantPhotoWithGemini(
   const base64Data = imageBuffer.toString("base64");
   const prompt = buildPlantDiagnosisPrompt(input);
   const models = getOrderedGeminiDoctorModels();
-  const deadlineAt = Date.now() + 45_000;
+  const deadlineAt = Date.now() + GEMINI_DOCTOR_DEADLINE_MS;
 
   for (const cfg of models) {
     const remainingMs = deadlineAt - Date.now();

@@ -12,9 +12,11 @@ import React, {
 import { useRouter } from "next/navigation";
 import { diffDays, getAthensToday } from "@/lib/dates";
 import {
+  DEFAULT_LUFFY_VISIBLE,
   LUFFY_MUTED_KEY,
   LUFFY_VISIBLE_KEY,
   LuffyScreen,
+  resolveStoredLuffyVisibility,
 } from "@/lib/luffy";
 import {
   BeforeInstallPromptEvent,
@@ -224,7 +226,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [musicPlaybackState, setMusicPlaybackState] =
     useState<MusicPlaybackState>("idle");
   const [luffyMuted, setLuffyMutedState] = useState(false);
-  const [luffyVisible, setLuffyVisibleState] = useState(true);
+  const [luffyVisible, setLuffyVisibleState] = useState(DEFAULT_LUFFY_VISIBLE);
   const [luffyScreenOverride, setLuffyScreenOverride] =
     useState<LuffyScreen | null>(null);
 
@@ -635,9 +637,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setMusicMutedState(true);
       }
       const savedVisible = localStorage.getItem(LUFFY_VISIBLE_KEY);
-      if (savedVisible === "0") {
-        setLuffyVisibleState(false);
-      }
+      setLuffyVisibleState(resolveStoredLuffyVisibility(savedVisible));
     } catch {
       // Αγνοούμε σιωπηλά αν δεν υπάρχει πρόσβαση στο localStorage
     }
