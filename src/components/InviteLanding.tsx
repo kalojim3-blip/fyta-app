@@ -245,7 +245,7 @@ export function InviteLanding({ inviterName }: InviteLandingProps) {
     );
   }
 
-  // Κατάσταση Β (Επιλογή 3Α): Όλες οι θέσεις (5/5) είναι γεμάτες
+  // Κατάσταση Β (Επιλογή 3Α): Όλες οι θέσεις είναι γεμάτες
   return (
     <div className="flex min-h-dvh flex-col justify-center px-5 py-8">
       <div className="space-y-4">

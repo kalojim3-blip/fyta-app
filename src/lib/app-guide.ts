@@ -1,3 +1,5 @@
+import { MAX_PROFILES } from "./types";
+
 export const APP_GUIDE_DISMISSED_PREFIX = "fyta_app_guide_seen_v1";
 
 export type AppGuideIconName =
@@ -67,7 +69,7 @@ export const APP_GUIDE_FEATURES: readonly AppGuideFeature[] = [
     icon: "palette",
     title: "Θέματα, μουσική, Luffy & φίλοι",
     description:
-      "6 θέματα εμφάνισης (τα 3 με μουσική), προαιρετικό σκυλάκι Luffy και πρόσκληση φίλων (έως 5 ξεχωριστά προφίλ).",
+      `6 θέματα εμφάνισης (τα 3 με μουσική), προαιρετικό σκυλάκι Luffy και πρόσκληση φίλων (έως ${MAX_PROFILES} ξεχωριστά προφίλ).`,
   },
 ];
 

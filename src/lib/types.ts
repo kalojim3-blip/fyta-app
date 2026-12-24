@@ -1,4 +1,4 @@
-export const MAX_PROFILES = 5;
+export const MAX_PROFILES = 10;
 
 export type ProfileAvatarColor =
   | "emerald"

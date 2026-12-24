@@ -1374,7 +1374,7 @@ export default function SettingsPage() {
         )}
       </section>
 
-      {/* 3. Προφίλ Χρηστών (έως 5) */}
+      {/* 3. Προφίλ Χρηστών (έως 10) */}
       {profilesSchemaReady && activeProfile && (
         <section className="ghibli-card space-y-3 p-4">
           <div className="flex items-center justify-between gap-2">

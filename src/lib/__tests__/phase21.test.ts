@@ -15,6 +15,7 @@ import {
 } from "@/lib/gemini";
 import {
   DEFAULT_LUFFY_VISIBLE,
+  LUFFY_SCREEN_HINTS,
   resolveStoredLuffyVisibility,
 } from "@/lib/luffy";
 
@@ -132,5 +133,29 @@ describe("Phase 21 — New-user App Guide ordering & wiring", () => {
 
     expect(pinSource).not.toContain("AppGuideModal");
     expect(pinSource).not.toContain("app-guide");
+  });
+
+  it("reflects the 10-profile limit in guide, Luffy hints, register route, and cron maxDuration", () => {
+    expect(
+      APP_GUIDE_FEATURES.some((f) => f.description.includes("έως 10 ξεχωριστά προφίλ"))
+    ).toBe(true);
+    expect(
+      LUFFY_SCREEN_HINTS.settings.some((h) =>
+        h.includes("έως 10 ξεχωριστά προφίλ")
+      )
+    ).toBe(true);
+
+    const registerSource = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/auth/register/route.ts"),
+      "utf8"
+    );
+    expect(registerSource).toContain("${MAX_PROFILES}");
+    expect(registerSource).not.toContain("και τα 5 προφίλ");
+
+    const cronSource = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/cron/daily-reminder/route.ts"),
+      "utf8"
+    );
+    expect(cronSource).toContain("export const maxDuration = 60;");
   });
 });

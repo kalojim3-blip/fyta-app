@@ -13,7 +13,7 @@ create table if not exists public.app_settings (
   updated_at timestamptz not null default now()
 );
 
--- 2. Προφίλ χρηστών (έως 5 προφίλ)
+-- 2. Προφίλ χρηστών (έως 10 προφίλ)
 create table if not exists public.profiles (
   id uuid primary key default gen_random_uuid(),
   name text not null,

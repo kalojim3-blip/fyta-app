@@ -1,3 +1,5 @@
+import { MAX_PROFILES } from "./types";
+
 export const INVITE_APP_NAME = "FytaApp";
 export const MAX_INVITER_NAME_LENGTH = 40;
 export const INVITE_FULL_ALERT_STORAGE_PATH = "_system/invite-full-alert.json";
@@ -117,7 +119,7 @@ export function shouldSendInviteFullAlert(params: {
   todayYmd: string;
   lastSentYmd: string | null | undefined;
 }): boolean {
-  const max = params.maxProfiles ?? 5;
+  const max = params.maxProfiles ?? MAX_PROFILES;
   if (params.profileCount < max) return false;
   return params.lastSentYmd !== params.todayYmd;
 }

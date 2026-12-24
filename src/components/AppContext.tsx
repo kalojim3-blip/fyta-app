@@ -120,7 +120,9 @@ function readAppCache(): AppCachePayload | null {
     return {
       savedAt: parsed.savedAt,
       maxProfiles:
-        typeof parsed.maxProfiles === "number" ? parsed.maxProfiles : MAX_PROFILES,
+        typeof parsed.maxProfiles === "number"
+          ? Math.max(parsed.maxProfiles, MAX_PROFILES)
+          : MAX_PROFILES,
       pushConfigured: Boolean(parsed.pushConfigured),
       vapidPublicKey:
         typeof parsed.vapidPublicKey === "string" ? parsed.vapidPublicKey : "",

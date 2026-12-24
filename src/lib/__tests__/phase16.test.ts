@@ -13,6 +13,7 @@ import {
 } from "@/lib/invite";
 import { inferLuffyScreenFromPath, LUFFY_SCREEN_HINTS } from "@/lib/luffy";
 import { buildInviteFullAlertEmail } from "@/lib/notifications";
+import { MAX_PROFILES } from "@/lib/types";
 
 describe("Phase 16 — Inviter sanitization & URL builders", () => {
   it("sanitizes unsafe characters, collapses whitespace, and caps length", () => {
@@ -81,11 +82,10 @@ describe("Phase 16 — FytaApp metadata & share payload (Decision 2B)", () => {
 });
 
 describe("Phase 16 — Full-capacity alert, profile matching & Luffy hints", () => {
-  it("allows at most one full-capacity alert per Athens day when 5/5 slots are taken", () => {
+  it("allows at most one full-capacity alert per Athens day when 10/10 slots are taken", () => {
     expect(
       shouldSendInviteFullAlert({
-        profileCount: 4,
-        maxProfiles: 5,
+        profileCount: 9,
         todayYmd: "2026-12-17",
         lastSentYmd: null,
       })
@@ -93,8 +93,7 @@ describe("Phase 16 — Full-capacity alert, profile matching & Luffy hints", () 
 
     expect(
       shouldSendInviteFullAlert({
-        profileCount: 5,
-        maxProfiles: 5,
+        profileCount: 10,
         todayYmd: "2026-12-17",
         lastSentYmd: null,
       })
@@ -102,8 +101,8 @@ describe("Phase 16 — Full-capacity alert, profile matching & Luffy hints", () 
 
     expect(
       shouldSendInviteFullAlert({
-        profileCount: 5,
-        maxProfiles: 5,
+        profileCount: 10,
+        maxProfiles: MAX_PROFILES,
         todayYmd: "2026-12-17",
         lastSentYmd: "2026-12-17",
       })
@@ -111,8 +110,8 @@ describe("Phase 16 — Full-capacity alert, profile matching & Luffy hints", () 
 
     expect(
       shouldSendInviteFullAlert({
-        profileCount: 5,
-        maxProfiles: 5,
+        profileCount: 10,
+        maxProfiles: MAX_PROFILES,
         todayYmd: "2026-12-18",
         lastSentYmd: "2026-12-17",
       })
@@ -129,14 +128,14 @@ describe("Phase 16 — Full-capacity alert, profile matching & Luffy hints", () 
   it("builds HTML-escaped admin email mentioning FytaApp and inviter name", () => {
     const email = buildInviteFullAlertEmail({
       inviterName: "Δημήτρης <test>",
-      totalProfiles: 5,
-      maxProfiles: 5,
+      totalProfiles: 10,
+      maxProfiles: MAX_PROFILES,
       profileNames: ["Δημήτρης", "Μαρία"],
       appUrl: "https://fyta-app.vercel.app",
     });
 
     expect(email.subject).toContain("FytaApp");
-    expect(email.subject).toContain("5/5");
+    expect(email.subject).toContain("10/10");
     expect(email.text).toContain("Δημήτρης test");
     expect(email.html).toContain("FytaApp");
     expect(email.html).not.toContain("<script>");

@@ -8,6 +8,7 @@ import {
   DEFAULT_REMINDER_HOUR,
   formatReminderHourLabel,
   LOCATION_LABELS,
+  MAX_PROFILES,
   POT_SIZE_LABELS,
   PlantRow,
   resolveReminderHour,
@@ -751,7 +752,7 @@ export const ADMIN_CAPACITY_ALERT_EMAIL = "dimitris.kalo@hotmail.gr";
 export function shouldSendProfileLimitAlert(
   previousCount: number,
   newCount: number,
-  maxProfiles: number = 5
+  maxProfiles: number = MAX_PROFILES
 ): boolean {
   return previousCount < maxProfiles && newCount >= maxProfiles;
 }
@@ -770,12 +771,12 @@ export function buildProfileLimitReachedEmail(params: {
     .map((n) => n.trim())
     .filter((n) => n.length > 0);
 
-  const subject = "Τα Φυτά μου — Φτάσαμε τους 5, φτιάξε και άλλους";
+  const subject = `Τα Φυτά μου — Φτάσαμε τους ${params.maxProfiles}, φτιάξε και άλλους`;
 
   const text = [
     "Γεια σου Δημήτρη!",
     "",
-    "Φτάσαμε τους 5, φτιάξε και άλλους.",
+    `Φτάσαμε τους ${params.maxProfiles}, φτιάξε και άλλους.`,
     `Συμπληρώθηκαν όλα τα διαθέσιμα προφίλ (${countLabel}).`,
     `Νεότερο προφίλ: ${params.newestProfileName}`,
     ...(cleanNames.length > 0 ? [`Όλα τα προφίλ: ${cleanNames.join(", ")}`] : []),
@@ -800,7 +801,7 @@ export function buildProfileLimitReachedEmail(params: {
             <tr>
               <td style="background:linear-gradient(135deg,#065F46,#059669);padding:24px;color:#FFFFFF;">
                 <p style="margin:0;font-size:12px;opacity:0.85;">Ειδοποίηση διαχειριστή (${countLabel} προφίλ)</p>
-                <h1 style="margin:6px 0 0;font-size:21px;line-height:1.35;">Φτάσαμε τους 5, φτιάξε και άλλους</h1>
+                <h1 style="margin:6px 0 0;font-size:21px;line-height:1.35;">Φτάσαμε τους ${params.maxProfiles}, φτιάξε και άλλους</h1>
               </td>
             </tr>
             <tr>

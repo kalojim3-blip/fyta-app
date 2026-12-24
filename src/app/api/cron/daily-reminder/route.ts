@@ -18,11 +18,19 @@ import {
 } from "@/lib/notifications";
 import { loadProfilesState, resolveProfileEmail } from "@/lib/profiles-server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase-server";
-import { DEFAULT_REMINDER_HOUR, PlantRow, WeatherAlert } from "@/lib/types";
+import {
+  DEFAULT_REMINDER_HOUR,
+  PlantRow,
+  WeatherAlert,
+  WeatherCity,
+} from "@/lib/types";
 import { getWeatherAlertForCity } from "@/lib/weather";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+const CRON_PROFILE_CONCURRENCY = 3;
 
 export async function GET(req: NextRequest) {
   if (!verifyCronAuthorization(req.headers.get("authorization"))) {
@@ -77,15 +85,24 @@ export async function GET(req: NextRequest) {
     const appUrl = getAppBaseUrl();
     const dateLabel = formatGreekDate(todayYmd);
 
-    const results: Array<{
+    type CronProfileResult = {
       profileId: string;
       status: string;
       dueCount: number;
       emailSent: boolean;
       pushSent: number;
+    };
+
+    const results: CronProfileResult[] = new Array(profilesState.profiles.length);
+    const dueProfiles: Array<{
+      index: number;
+      profile: (typeof profilesState.profiles)[number];
+      profilePlants: PlantRow[];
+      hasBalconyPlants: boolean;
     }> = [];
 
-    for (const profile of profilesState.profiles) {
+    for (let i = 0; i < profilesState.profiles.length; i += 1) {
+      const profile = profilesState.profiles[i];
       const decision = shouldRunDailyCron({
         slot,
         athensHour,
@@ -96,56 +113,156 @@ export async function GET(req: NextRequest) {
       });
 
       if (!decision.run) {
-        results.push({
+        results[i] = {
           profileId: profile.id,
           status: `skipped:${decision.reason}`,
           dueCount: 0,
           emailSent: false,
           pushSent: 0,
-        });
+        };
         continue;
       }
 
-      // Ατομικό claim της ημέρας πριν την αποστολή ώστε να μην σταλούν διπλά email/push από παράλληλα crons
-      let claimedSlot = false;
-      if (!force) {
-        const { data: claimedRow, error: claimError } = await supabase
-          .from("profiles")
-          .update({
-            last_reminder_sent_date: todayYmd,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", profile.id)
-          .or(
-            `last_reminder_sent_date.is.null,last_reminder_sent_date.neq.${todayYmd}`
-          )
-          .select("id")
-          .maybeSingle();
+      const profilePlants = plantsByProfile.get(profile.id) ?? [];
+      dueProfiles.push({
+        index: i,
+        profile,
+        profilePlants,
+        hasBalconyPlants: profilePlants.some((p) => p.location === "balcony"),
+      });
+    }
 
-        if (!claimError && !claimedRow) {
-          results.push({
+    // Προ-φόρτωση καιρού ανά μοναδική πόλη για να μην γίνονται διπλά παράλληλα αιτήματα
+    const uniqueBalconyCities = Array.from(
+      new Set(
+        dueProfiles
+          .filter((item) => item.hasBalconyPlants)
+          .map((item) => item.profile.weather_city)
+      )
+    );
+    const weatherByCity = new Map<WeatherCity, WeatherAlert | null>();
+    if (uniqueBalconyCities.length > 0) {
+      await Promise.all(
+        uniqueBalconyCities.map(async (city) => {
+          const weatherRes = await getWeatherAlertForCity(city);
+          weatherByCity.set(city, weatherRes.alert);
+        })
+      );
+    }
+
+    let nextJobIndex = 0;
+    const workerCount = Math.min(CRON_PROFILE_CONCURRENCY, dueProfiles.length);
+    const workers = Array.from({ length: workerCount }, async () => {
+      while (true) {
+        const jobIdx = nextJobIndex;
+        nextJobIndex += 1;
+        if (jobIdx >= dueProfiles.length) break;
+
+        const { index, profile, profilePlants, hasBalconyPlants } =
+          dueProfiles[jobIdx];
+
+        // Ατομικό claim της ημέρας πριν την αποστολή ώστε να μην σταλούν διπλά email/push από παράλληλα crons
+        let claimedSlot = false;
+        if (!force) {
+          const { data: claimedRow, error: claimError } = await supabase
+            .from("profiles")
+            .update({
+              last_reminder_sent_date: todayYmd,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", profile.id)
+            .or(
+              `last_reminder_sent_date.is.null,last_reminder_sent_date.neq.${todayYmd}`
+            )
+            .select("id")
+            .maybeSingle();
+
+          if (!claimError && !claimedRow) {
+            results[index] = {
+              profileId: profile.id,
+              status: "skipped:already_sent_today",
+              dueCount: 0,
+              emailSent: false,
+              pushSent: 0,
+            };
+            continue;
+          }
+          claimedSlot = Boolean(claimedRow);
+        }
+
+        const duePlants = buildDuePlantReminders(profilePlants, now);
+        const weatherAlert = hasBalconyPlants
+          ? weatherByCity.get(profile.weather_city) ?? null
+          : null;
+
+        if (duePlants.length === 0 && !weatherAlert) {
+          if (!claimedSlot) {
+            await supabase
+              .from("profiles")
+              .update({
+                last_reminder_sent_date: todayYmd,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("id", profile.id);
+          }
+
+          results[index] = {
             profileId: profile.id,
-            status: "skipped:already_sent_today",
+            status: "quiet",
             dueCount: 0,
             emailSent: false,
             pushSent: 0,
-          });
+          };
           continue;
         }
-        claimedSlot = Boolean(claimedRow);
-      }
 
-      const profilePlants = plantsByProfile.get(profile.id) ?? [];
-      const duePlants = buildDuePlantReminders(profilePlants, now);
-      const hasBalconyPlants = profilePlants.some((p) => p.location === "balcony");
-      let weatherAlert: WeatherAlert | null = null;
-      if (hasBalconyPlants) {
-        const weatherRes = await getWeatherAlertForCity(profile.weather_city);
-        weatherAlert = weatherRes.alert;
-      }
+        const targetEmail = resolveProfileEmail(profile);
+        let emailOk = false;
+        if (emailConfigured && targetEmail) {
+          const emailContent = buildDailyReminderEmail(duePlants, {
+            appUrl,
+            dateLabel,
+            profileName: profile.name,
+            reminderHour: profile.reminder_hour,
+            weatherAlert,
+          });
+          const emailRes = await sendReminderEmail({
+            to: targetEmail,
+            ...emailContent,
+          });
+          emailOk = emailRes.ok;
+        }
 
-      if (duePlants.length === 0 && !weatherAlert) {
-        if (!claimedSlot) {
+        const subscriptions = sanitizePushSubscriptionsList(
+          profile.push_subscriptions
+        );
+        let pushSent = 0;
+        if (pushConfigured && subscriptions.length > 0) {
+          const pushPayload = buildPushPayload(duePlants, {
+            profileName: profile.name,
+            reminderHour: profile.reminder_hour,
+            weatherAlert,
+          });
+          const pushRes = await sendPushNotifications(subscriptions, pushPayload);
+          pushSent = pushRes.sentCount;
+
+          if (pushRes.expiredEndpoints.length > 0) {
+            const cleaned = removePushSubscriptionsByEndpoint(
+              subscriptions,
+              pushRes.expiredEndpoints
+            );
+            await supabase
+              .from("profiles")
+              .update({
+                push_subscriptions: cleaned,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("id", profile.id);
+          }
+        }
+
+        const anyDelivered = emailOk || pushSent > 0;
+        if (anyDelivered && !claimedSlot) {
           await supabase
             .from("profiles")
             .update({
@@ -153,88 +270,27 @@ export async function GET(req: NextRequest) {
               updated_at: new Date().toISOString(),
             })
             .eq("id", profile.id);
-        }
-
-        results.push({
-          profileId: profile.id,
-          status: "quiet",
-          dueCount: 0,
-          emailSent: false,
-          pushSent: 0,
-        });
-        continue;
-      }
-
-      const targetEmail = resolveProfileEmail(profile);
-      let emailOk = false;
-      if (emailConfigured && targetEmail) {
-        const emailContent = buildDailyReminderEmail(duePlants, {
-          appUrl,
-          dateLabel,
-          profileName: profile.name,
-          reminderHour: profile.reminder_hour,
-          weatherAlert,
-        });
-        const emailRes = await sendReminderEmail({
-          to: targetEmail,
-          ...emailContent,
-        });
-        emailOk = emailRes.ok;
-      }
-
-      const subscriptions = sanitizePushSubscriptionsList(profile.push_subscriptions);
-      let pushSent = 0;
-      if (pushConfigured && subscriptions.length > 0) {
-        const pushPayload = buildPushPayload(duePlants, {
-          profileName: profile.name,
-          reminderHour: profile.reminder_hour,
-          weatherAlert,
-        });
-        const pushRes = await sendPushNotifications(subscriptions, pushPayload);
-        pushSent = pushRes.sentCount;
-
-        if (pushRes.expiredEndpoints.length > 0) {
-          const cleaned = removePushSubscriptionsByEndpoint(
-            subscriptions,
-            pushRes.expiredEndpoints
-          );
+        } else if (!anyDelivered && claimedSlot) {
           await supabase
             .from("profiles")
             .update({
-              push_subscriptions: cleaned,
+              last_reminder_sent_date: profile.last_reminder_sent_date,
               updated_at: new Date().toISOString(),
             })
             .eq("id", profile.id);
         }
-      }
 
-      const anyDelivered = emailOk || pushSent > 0;
-      if (anyDelivered && !claimedSlot) {
-        await supabase
-          .from("profiles")
-          .update({
-            last_reminder_sent_date: todayYmd,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", profile.id);
-      } else if (!anyDelivered && claimedSlot) {
-        await supabase
-          .from("profiles")
-          .update({
-            last_reminder_sent_date: profile.last_reminder_sent_date,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", profile.id);
+        results[index] = {
+          profileId: profile.id,
+          status: anyDelivered ? "sent" : "no_channel_or_failed",
+          dueCount: duePlants.length,
+          emailSent: emailOk,
+          pushSent,
+        };
       }
+    });
 
-      results.push({
-        profileId: profile.id,
-        status: anyDelivered ? "sent" : "no_channel_or_failed",
-        dueCount: duePlants.length,
-        emailSent: emailOk,
-        pushSent,
-      });
-    }
+    await Promise.all(workers);
 
     return NextResponse.json({
       ok: true,
